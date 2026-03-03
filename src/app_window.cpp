@@ -2,6 +2,23 @@
 #include <filesystem>
 #include <iostream>
 
+// X11 hardware keycodes (evdev = X keycode - 8, but X keycodes are what GTK reports)
+namespace keycode {
+    constexpr guint Escape = 9;
+    constexpr guint Q      = 24;
+    constexpr guint R      = 27;
+    constexpr guint T      = 28;
+    constexpr guint Return = 36;
+    constexpr guint F      = 41;
+    constexpr guint C      = 54;
+    constexpr guint Space  = 65;
+    constexpr guint F11    = 95;
+    constexpr guint Home   = 110;
+    constexpr guint Left   = 113;
+    constexpr guint Right  = 114;
+    constexpr guint End    = 115;
+}
+
 AppWindow::AppWindow() {
     set_default_size(1200, 800);
     set_title("pixview");
@@ -52,13 +69,12 @@ void AppWindow::setup_key_controller() {
 bool AppWindow::on_key_pressed(guint /*keyval*/, guint keycode, Gdk::ModifierType state) {
     bool shift = (state & Gdk::ModifierType::SHIFT_MASK) != Gdk::ModifierType{};
 
-    // If cropping, Enter applies, Escape cancels
     if (image_view_.is_cropping()) {
-        if (keycode == 36) { // Enter
+        if (keycode == keycode::Return) {
             image_view_.apply_crop();
             return true;
         }
-        if (keycode == 9) { // Escape
+        if (keycode == keycode::Escape) {
             image_view_.cancel_crop();
             return true;
         }
@@ -66,41 +82,41 @@ bool AppWindow::on_key_pressed(guint /*keyval*/, guint keycode, Gdk::ModifierTyp
     }
 
     switch (keycode) {
-        case 113: // Left
+        case keycode::Left:
             navigate(image_list_.prev());
             return true;
-        case 114: // Right
+        case keycode::Right:
             navigate(image_list_.next());
             return true;
-        case 110: // Home
+        case keycode::Home:
             navigate(image_list_.go_first());
             return true;
-        case 115: // End
+        case keycode::End:
             navigate(image_list_.go_last());
             return true;
-        case 27: // R
+        case keycode::R:
             if (shift)
                 image_view_.rotate_ccw();
             else
                 image_view_.rotate_cw();
             return true;
-        case 41: // F
+        case keycode::F:
             if (shift)
                 image_view_.flip_vertical();
             else
                 image_view_.flip_horizontal();
             return true;
-        case 24: // Q
-        case 9:  // Escape
+        case keycode::Q:
+        case keycode::Escape:
             close();
             return true;
-        case 28: // T
+        case keycode::T:
             if (thumbnails_visible_)
                 hide_thumbnails();
             else
                 show_thumbnails();
             return true;
-        case 95: // F11
+        case keycode::F11:
             if (fullscreen_) {
                 unfullscreen();
                 fullscreen_ = false;
@@ -109,10 +125,10 @@ bool AppWindow::on_key_pressed(guint /*keyval*/, guint keycode, Gdk::ModifierTyp
                 fullscreen_ = true;
             }
             return true;
-        case 65: // Space — reset zoom
+        case keycode::Space:
             image_view_.reset_zoom();
             return true;
-        case 54: // C — start crop
+        case keycode::C:
             image_view_.start_crop();
             return true;
         default:
