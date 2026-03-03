@@ -1,0 +1,182 @@
+#include "app_window.hpp"
+#include <filesystem>
+#include <iostream>
+
+AppWindow::AppWindow() {
+    set_default_size(1200, 800);
+    set_title("pixview");
+
+    // Dark background via CSS
+    auto css = Gtk::CssProvider::create();
+    css->load_from_string("window { background-color: #1e1e1e; }");
+    Gtk::StyleContext::add_provider_for_display(
+        Gdk::Display::get_default(), css,
+        GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+
+    // Stack: image view vs thumbnail view
+    stack_.set_transition_type(Gtk::StackTransitionType::CROSSFADE);
+    stack_.set_transition_duration(150);
+    stack_.add(image_view_, "image");
+    stack_.add(thumbnail_view_, "thumbnails");
+    stack_.set_visible_child("image");
+
+    image_view_.set_hexpand(true);
+    image_view_.set_vexpand(true);
+    thumbnail_view_.set_hexpand(true);
+    thumbnail_view_.set_vexpand(true);
+
+    set_child(stack_);
+
+    setup_key_controller();
+
+    // Thumbnail selection → open image
+    thumbnail_view_.signal_selected().connect([this](int idx) {
+        if (image_list_.go_to(idx)) {
+            navigate(true);
+            hide_thumbnails();
+        }
+    });
+
+    // Crop applied → save
+    image_view_.signal_crop_applied().connect(
+        sigc::mem_fun(*this, &AppWindow::save_crop));
+}
+
+void AppWindow::setup_key_controller() {
+    auto key_ctrl = Gtk::EventControllerKey::create();
+    key_ctrl->signal_key_pressed().connect(
+        sigc::mem_fun(*this, &AppWindow::on_key_pressed), false);
+    add_controller(key_ctrl);
+}
+
+bool AppWindow::on_key_pressed(guint /*keyval*/, guint keycode, Gdk::ModifierType state) {
+    bool shift = (state & Gdk::ModifierType::SHIFT_MASK) != Gdk::ModifierType{};
+
+    // If cropping, Enter applies, Escape cancels
+    if (image_view_.is_cropping()) {
+        if (keycode == 36) { // Enter
+            image_view_.apply_crop();
+            return true;
+        }
+        if (keycode == 9) { // Escape
+            image_view_.cancel_crop();
+            return true;
+        }
+        return false;
+    }
+
+    switch (keycode) {
+        case 113: // Left
+            navigate(image_list_.prev());
+            return true;
+        case 114: // Right
+            navigate(image_list_.next());
+            return true;
+        case 110: // Home
+            navigate(image_list_.go_first());
+            return true;
+        case 115: // End
+            navigate(image_list_.go_last());
+            return true;
+        case 27: // R
+            if (shift)
+                image_view_.rotate_ccw();
+            else
+                image_view_.rotate_cw();
+            return true;
+        case 41: // F
+            if (shift)
+                image_view_.flip_vertical();
+            else
+                image_view_.flip_horizontal();
+            return true;
+        case 24: // Q
+        case 9:  // Escape
+            close();
+            return true;
+        case 28: // T
+            if (thumbnails_visible_)
+                hide_thumbnails();
+            else
+                show_thumbnails();
+            return true;
+        case 95: // F11
+            if (fullscreen_) {
+                unfullscreen();
+                fullscreen_ = false;
+            } else {
+                fullscreen();
+                fullscreen_ = true;
+            }
+            return true;
+        case 65: // Space — reset zoom
+            image_view_.reset_zoom();
+            return true;
+        case 54: // C — start crop
+            image_view_.start_crop();
+            return true;
+        default:
+            return false;
+    }
+}
+
+void AppWindow::open_file(const std::string& path) {
+    if (!image_list_.load(path)) {
+        std::cerr << "pixview: no images found in directory of " << path << "\n";
+        return;
+    }
+    image_view_.load_image(image_list_.current());
+    update_title();
+}
+
+void AppWindow::navigate(bool changed) {
+    if (!changed || image_list_.empty()) return;
+    image_view_.load_image(image_list_.current());
+    update_title();
+}
+
+void AppWindow::update_title() {
+    if (image_list_.empty()) return;
+    auto pb = image_view_.get_pixbuf();
+    std::string name = std::filesystem::path(image_list_.current()).filename().string();
+    std::string title = name;
+    if (pb) {
+        title += " — " + std::to_string(pb->get_width()) + "×" + std::to_string(pb->get_height());
+    }
+    title += " [" + std::to_string(image_list_.index() + 1) + "/" +
+             std::to_string(image_list_.size()) + "]";
+    set_title(title);
+}
+
+void AppWindow::show_thumbnails() {
+    thumbnail_view_.load(image_list_.files(), image_list_.index());
+    stack_.set_visible_child("thumbnails");
+    thumbnails_visible_ = true;
+}
+
+void AppWindow::hide_thumbnails() {
+    stack_.set_visible_child("image");
+    thumbnails_visible_ = false;
+}
+
+void AppWindow::save_crop(Glib::RefPtr<Gdk::Pixbuf> cropped) {
+    if (!cropped) return;
+    // Save next to original with _crop suffix
+    std::filesystem::path orig(image_list_.current());
+    auto stem = orig.stem().string();
+    auto ext = orig.extension().string();
+    auto dir = orig.parent_path();
+    auto out = dir / (stem + "_crop" + ext);
+
+    std::string format = "png";
+    if (ext == ".jpg" || ext == ".jpeg") format = "jpeg";
+    else if (ext == ".bmp") format = "bmp";
+    else if (ext == ".tiff" || ext == ".tif") format = "tiff";
+
+    try {
+        cropped->save(out.string(), format);
+        std::cout << "Crop saved: " << out.string() << "\n";
+    } catch (const Glib::Error& e) {
+        std::cerr << "Failed to save crop: " << e.what() << "\n";
+    }
+}

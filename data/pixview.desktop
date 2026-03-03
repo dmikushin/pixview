@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Pixview
+Comment=Simple image viewer
+Exec=pixview %f
+MimeType=image/png;image/jpeg;image/gif;image/webp;image/tiff;image/bmp;image/svg+xml;image/heif;image/jxl;image/avif;
+Categories=Graphics;Viewer;
+Terminal=false

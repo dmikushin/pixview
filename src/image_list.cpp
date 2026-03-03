@@ -1,0 +1,66 @@
+#include "image_list.hpp"
+#include <algorithm>
+#include <set>
+
+namespace fs = std::filesystem;
+
+static const std::set<std::string> IMAGE_EXTENSIONS = {
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".tiff", ".tif",
+    ".bmp", ".svg", ".heif", ".heic", ".jxl", ".ico", ".avif"
+};
+
+bool ImageList::is_image(const fs::path& p) {
+    if (!fs::is_regular_file(p)) return false;
+    auto ext = p.extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+    return IMAGE_EXTENSIONS.count(ext) > 0;
+}
+
+bool ImageList::load(const std::string& file_path) {
+    fs::path fp(file_path);
+    fp = fs::canonical(fp);
+    dir_ = fp.parent_path().string();
+
+    files_.clear();
+    for (auto& entry : fs::directory_iterator(dir_)) {
+        if (is_image(entry.path())) {
+            files_.push_back(entry.path().string());
+        }
+    }
+
+    std::sort(files_.begin(), files_.end());
+
+    auto it = std::find(files_.begin(), files_.end(), fp.string());
+    index_ = (it != files_.end()) ? std::distance(files_.begin(), it) : 0;
+
+    return !files_.empty();
+}
+
+bool ImageList::next() {
+    if (index_ + 1 < static_cast<int>(files_.size())) { ++index_; return true; }
+    return false;
+}
+
+bool ImageList::prev() {
+    if (index_ > 0) { --index_; return true; }
+    return false;
+}
+
+bool ImageList::go_first() {
+    if (index_ != 0) { index_ = 0; return true; }
+    return false;
+}
+
+bool ImageList::go_last() {
+    int last = static_cast<int>(files_.size()) - 1;
+    if (index_ != last) { index_ = last; return true; }
+    return false;
+}
+
+bool ImageList::go_to(int idx) {
+    if (idx >= 0 && idx < static_cast<int>(files_.size()) && idx != index_) {
+        index_ = idx;
+        return true;
+    }
+    return false;
+}
