@@ -17,21 +17,26 @@ bool ImageList::is_image(const fs::path& p) {
 }
 
 bool ImageList::load(const std::string& file_path) {
-    fs::path fp(file_path);
-    fp = fs::canonical(fp);
-    dir_ = fp.parent_path().string();
-
     files_.clear();
-    for (auto& entry : fs::directory_iterator(dir_)) {
-        if (is_image(entry.path())) {
-            files_.push_back(entry.path().string());
+    index_ = 0;
+
+    try {
+        fs::path fp = fs::canonical(file_path);
+        dir_ = fp.parent_path().string();
+
+        for (auto& entry : fs::directory_iterator(dir_)) {
+            if (is_image(entry.path())) {
+                files_.push_back(entry.path().string());
+            }
         }
+
+        std::sort(files_.begin(), files_.end());
+
+        auto it = std::find(files_.begin(), files_.end(), fp.string());
+        index_ = (it != files_.end()) ? static_cast<int>(std::distance(files_.begin(), it)) : 0;
+    } catch (const fs::filesystem_error&) {
+        return false;
     }
-
-    std::sort(files_.begin(), files_.end());
-
-    auto it = std::find(files_.begin(), files_.end(), fp.string());
-    index_ = (it != files_.end()) ? std::distance(files_.begin(), it) : 0;
 
     return !files_.empty();
 }
