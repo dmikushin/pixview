@@ -47,7 +47,8 @@ bool ImageView::load_image(const std::string& path) {
 }
 
 double ImageView::fit_scale() const {
-    if (!pixbuf_ || widget_width_ <= 0 || widget_height_ <= 0) return 1.0;
+    if (!pixbuf_ || widget_width_ <= 0 || widget_height_ <= 0
+        || pixbuf_->get_width() <= 0 || pixbuf_->get_height() <= 0) return 1.0;
     double sx = static_cast<double>(widget_width_) / pixbuf_->get_width();
     double sy = static_cast<double>(widget_height_) / pixbuf_->get_height();
     return std::min(sx, sy);  // contain: fit entirely, upscale allowed
