@@ -33,7 +33,6 @@ ImageView::ImageView() {
 bool ImageView::load_image(const std::string& path) {
     try {
         pixbuf_ = Gdk::Pixbuf::create_from_file(path);
-        original_pixbuf_ = pixbuf_;
     } catch (...) {
         return false;
     }
@@ -243,7 +242,7 @@ void ImageView::apply_crop() {
 
     auto cropped = Gdk::Pixbuf::create_subpixbuf(pixbuf_, x, y, w, h)->copy();
     pixbuf_ = cropped;
-    original_pixbuf_ = cropped;
+
     cropping_ = false;
     crop_dragging_ = false;
 

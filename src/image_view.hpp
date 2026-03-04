@@ -46,7 +46,6 @@ private:
     void widget_to_image(double wx, double wy, double& ix, double& iy) const;
 
     Glib::RefPtr<Gdk::Pixbuf> pixbuf_;
-    Glib::RefPtr<Gdk::Pixbuf> original_pixbuf_;  // before transforms
 
     double scale_ = 1.0;
     double offset_x_ = 0.0;
