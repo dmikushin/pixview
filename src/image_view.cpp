@@ -228,7 +228,7 @@ void ImageView::cancel_crop() {
 }
 
 void ImageView::apply_crop() {
-    if (!cropping_ || !pixbuf_) { cropping_ = false; return; }
+    if (!cropping_ || !crop_dragging_ || !pixbuf_) { cropping_ = false; crop_dragging_ = false; return; }
 
     double ix1, iy1, ix2, iy2;
     widget_to_image(std::min(crop_x1_, crop_x2_), std::min(crop_y1_, crop_y2_), ix1, iy1);
