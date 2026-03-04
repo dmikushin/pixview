@@ -57,6 +57,7 @@ bool ImageList::go_first() {
 }
 
 bool ImageList::go_last() {
+    if (files_.empty()) return false;
     int last = static_cast<int>(files_.size()) - 1;
     if (index_ != last) { index_ = last; return true; }
     return false;
