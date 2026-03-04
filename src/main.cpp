@@ -1,15 +1,16 @@
 #include <gtkmm.h>
+#include <memory>
 #include "app_window.hpp"
 
 int main(int argc, char* argv[]) {
     auto app = Gtk::Application::create("org.pixview.app",
                                          Gio::Application::Flags::HANDLES_OPEN);
 
-    AppWindow* window = nullptr;
+    std::unique_ptr<AppWindow> window;
 
     app->signal_activate().connect([&]() {
         if (!window) {
-            window = new AppWindow();
+            window = std::make_unique<AppWindow>();
             app->add_window(*window);
             window->show();
         }
