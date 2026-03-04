@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 #include <thread>
-#include <mutex>
+#include <memory>
 #include <atomic>
 
 class ThumbnailView : public Gtk::ScrolledWindow {
@@ -21,7 +21,7 @@ public:
 private:
     static constexpr int THUMB_SIZE = 160;
 
-    void generate_thumbnails(std::vector<std::string> files);
+    void generate_thumbnails(std::vector<std::string> files, unsigned gen);
     void on_thumb_ready(int index, Glib::RefPtr<Gdk::Pixbuf> thumb);
 
     Gtk::FlowBox flow_box_;
@@ -30,6 +30,8 @@ private:
 
     std::thread worker_;
     std::atomic<bool> cancel_{false};
+    std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
+    unsigned generation_ = 0;
 
     int current_index_ = -1;
     SelectSignal selected_;

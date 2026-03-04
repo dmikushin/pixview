@@ -21,6 +21,7 @@ ThumbnailView::ThumbnailView() {
 }
 
 ThumbnailView::~ThumbnailView() {
+    *alive_ = false;
     cancel_ = true;
     if (worker_.joinable()) worker_.join();
 }
@@ -56,7 +57,8 @@ void ThumbnailView::load(const std::vector<std::string>& files, int current_inde
     }
 
     // Start background loading
-    worker_ = std::thread(&ThumbnailView::generate_thumbnails, this, files);
+    ++generation_;
+    worker_ = std::thread(&ThumbnailView::generate_thumbnails, this, files, generation_);
 }
 
 void ThumbnailView::set_current(int index) {
@@ -68,17 +70,17 @@ void ThumbnailView::set_current(int index) {
     }
 }
 
-void ThumbnailView::generate_thumbnails(std::vector<std::string> files) {
+void ThumbnailView::generate_thumbnails(std::vector<std::string> files, unsigned gen) {
+    auto alive = alive_;
     for (size_t i = 0; i < files.size() && !cancel_; ++i) {
         try {
             auto pb = Gdk::Pixbuf::create_from_file(files[i], THUMB_SIZE, THUMB_SIZE, true);
-            // Dispatch to main thread
             int idx = static_cast<int>(i);
-            Glib::signal_idle().connect_once([this, idx, pb]() {
-                on_thumb_ready(idx, pb);
+            Glib::signal_idle().connect_once([this, idx, pb, alive, gen]() {
+                if (*alive && gen == generation_)
+                    on_thumb_ready(idx, pb);
             });
         } catch (...) {
-            // Skip unloadable files
         }
     }
 }
