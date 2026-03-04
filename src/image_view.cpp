@@ -169,8 +169,9 @@ void ImageView::on_drag_end(double /*dx*/, double /*dy*/) {
 
 void ImageView::rotate_cw() {
     if (!pixbuf_) return;
-    // GdkPixbufRotation: CLOCKWISE = 270° counterclockwise = 90° clockwise visually
-    pixbuf_ = pixbuf_->rotate_simple(Gdk::Pixbuf::Rotation::CLOCKWISE);
+    auto result = pixbuf_->rotate_simple(Gdk::Pixbuf::Rotation::CLOCKWISE);
+    if (!result) return;
+    pixbuf_ = result;
     user_zoomed_ = false;
     scale_ = fit_scale();
     offset_x_ = (widget_width_ - pixbuf_->get_width() * scale_) / 2.0;
@@ -180,7 +181,9 @@ void ImageView::rotate_cw() {
 
 void ImageView::rotate_ccw() {
     if (!pixbuf_) return;
-    pixbuf_ = pixbuf_->rotate_simple(Gdk::Pixbuf::Rotation::COUNTERCLOCKWISE);
+    auto result = pixbuf_->rotate_simple(Gdk::Pixbuf::Rotation::COUNTERCLOCKWISE);
+    if (!result) return;
+    pixbuf_ = result;
     user_zoomed_ = false;
     scale_ = fit_scale();
     offset_x_ = (widget_width_ - pixbuf_->get_width() * scale_) / 2.0;
@@ -190,13 +193,17 @@ void ImageView::rotate_ccw() {
 
 void ImageView::flip_horizontal() {
     if (!pixbuf_) return;
-    pixbuf_ = pixbuf_->flip(true);
+    auto result = pixbuf_->flip(true);
+    if (!result) return;
+    pixbuf_ = result;
     queue_draw();
 }
 
 void ImageView::flip_vertical() {
     if (!pixbuf_) return;
-    pixbuf_ = pixbuf_->flip(false);
+    auto result = pixbuf_->flip(false);
+    if (!result) return;
+    pixbuf_ = result;
     queue_draw();
 }
 
