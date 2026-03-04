@@ -1,4 +1,6 @@
 #include "thumbnail_view.hpp"
+#include <algorithm>
+#include <filesystem>
 
 ThumbnailView::ThumbnailView() {
     set_policy(Gtk::PolicyType::NEVER, Gtk::PolicyType::AUTOMATIC);
@@ -74,6 +76,11 @@ void ThumbnailView::generate_thumbnails(std::vector<std::string> files, unsigned
     auto alive = alive_;
     for (size_t i = 0; i < files.size() && !cancel_; ++i) {
         try {
+            // Skip SVG — librsvg is not thread-safe
+            auto ext = std::filesystem::path(files[i]).extension().string();
+            std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+            if (ext == ".svg") continue;
+
             auto pb = Gdk::Pixbuf::create_from_file(files[i], THUMB_SIZE, THUMB_SIZE, true);
             int idx = static_cast<int>(i);
             Glib::signal_idle().connect_once([this, idx, pb, alive, gen]() {
