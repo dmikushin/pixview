@@ -176,7 +176,7 @@ void AppWindow::hide_thumbnails() {
 }
 
 void AppWindow::save_crop(Glib::RefPtr<Gdk::Pixbuf> cropped) {
-    if (!cropped) return;
+    if (!cropped || image_list_.empty()) return;
     // Save next to original with _crop suffix
     std::filesystem::path orig(image_list_.current());
     auto stem = orig.stem().string();
