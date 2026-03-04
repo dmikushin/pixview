@@ -2,15 +2,10 @@
 #include <filesystem>
 #include <iostream>
 
-// X11 hardware keycodes (evdev = X keycode - 8, but X keycodes are what GTK reports)
+// Hardware keycodes for non-letter keys (layout-independent)
 namespace keycode {
     constexpr guint Escape = 9;
-    constexpr guint Q      = 24;
-    constexpr guint R      = 27;
-    constexpr guint T      = 28;
     constexpr guint Return = 36;
-    constexpr guint F      = 41;
-    constexpr guint C      = 54;
     constexpr guint Space  = 65;
     constexpr guint F11    = 95;
     constexpr guint Home   = 110;
@@ -66,7 +61,7 @@ void AppWindow::setup_key_controller() {
     add_controller(key_ctrl);
 }
 
-bool AppWindow::on_key_pressed(guint /*keyval*/, guint keycode, Gdk::ModifierType state) {
+bool AppWindow::on_key_pressed(guint keyval, guint keycode, Gdk::ModifierType state) {
     bool shift = (state & Gdk::ModifierType::SHIFT_MASK) != Gdk::ModifierType{};
 
     if (image_view_.is_cropping()) {
@@ -81,6 +76,7 @@ bool AppWindow::on_key_pressed(guint /*keyval*/, guint keycode, Gdk::ModifierTyp
         return false;
     }
 
+    // Non-letter keys: use hardware keycodes (layout-independent)
     switch (keycode) {
         case keycode::Left:
             navigate(image_list_.prev());
@@ -94,27 +90,8 @@ bool AppWindow::on_key_pressed(guint /*keyval*/, guint keycode, Gdk::ModifierTyp
         case keycode::End:
             navigate(image_list_.go_last());
             return true;
-        case keycode::R:
-            if (shift)
-                image_view_.rotate_ccw();
-            else
-                image_view_.rotate_cw();
-            return true;
-        case keycode::F:
-            if (shift)
-                image_view_.flip_vertical();
-            else
-                image_view_.flip_horizontal();
-            return true;
-        case keycode::Q:
         case keycode::Escape:
             close();
-            return true;
-        case keycode::T:
-            if (thumbnails_visible_)
-                hide_thumbnails();
-            else
-                show_thumbnails();
             return true;
         case keycode::F11:
             if (fullscreen_) {
@@ -128,7 +105,35 @@ bool AppWindow::on_key_pressed(guint /*keyval*/, guint keycode, Gdk::ModifierTyp
         case keycode::Space:
             image_view_.reset_zoom();
             return true;
-        case keycode::C:
+        default:
+            break;
+    }
+
+    // Letter keys: use keyval (works with any layout, remapped keyboards)
+    auto key = gdk_keyval_to_lower(keyval);
+    switch (key) {
+        case GDK_KEY_r:
+            if (shift)
+                image_view_.rotate_ccw();
+            else
+                image_view_.rotate_cw();
+            return true;
+        case GDK_KEY_f:
+            if (shift)
+                image_view_.flip_vertical();
+            else
+                image_view_.flip_horizontal();
+            return true;
+        case GDK_KEY_q:
+            close();
+            return true;
+        case GDK_KEY_t:
+            if (thumbnails_visible_)
+                hide_thumbnails();
+            else
+                show_thumbnails();
+            return true;
+        case GDK_KEY_c:
             image_view_.start_crop();
             return true;
         default:
