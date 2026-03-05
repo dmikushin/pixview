@@ -18,6 +18,7 @@ private:
     void show_thumbnails();
     void hide_thumbnails();
     void save_crop(Glib::RefPtr<Gdk::Pixbuf> cropped);
+    void copy_path_to_clipboard();
 
     ImageView image_view_;
     ImageList image_list_;

@@ -63,6 +63,12 @@ void AppWindow::setup_key_controller() {
 
 bool AppWindow::on_key_pressed(guint keyval, guint keycode, Gdk::ModifierType state) {
     bool shift = (state & Gdk::ModifierType::SHIFT_MASK) != Gdk::ModifierType{};
+    bool ctrl = (state & Gdk::ModifierType::CONTROL_MASK) != Gdk::ModifierType{};
+
+    if (ctrl && gdk_keyval_to_lower(keyval) == GDK_KEY_c) {
+        copy_path_to_clipboard();
+        return true;
+    }
 
     if (image_view_.is_cropping()) {
         if (keycode == keycode::Return) {
@@ -200,4 +206,17 @@ void AppWindow::save_crop(Glib::RefPtr<Gdk::Pixbuf> cropped) {
     } catch (const Glib::Error& e) {
         std::cerr << "Failed to save crop: " << e.what() << "\n";
     }
+}
+
+void AppWindow::copy_path_to_clipboard() {
+    if (image_list_.empty()) return;
+    auto path = image_list_.current();
+    get_clipboard()->set_text(path);
+
+    // Flash title as feedback
+    auto saved_title = get_title();
+    set_title("Copied: " + path);
+    Glib::signal_timeout().connect_once([this, saved_title]() {
+        set_title(saved_title);
+    }, 1000);
 }
