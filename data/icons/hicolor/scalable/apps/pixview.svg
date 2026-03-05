@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Background: rounded square -->
+  <rect x="4" y="4" width="120" height="120" rx="20" ry="20" fill="#2d2d2d"/>
+  <rect x="4" y="4" width="120" height="120" rx="20" ry="20" fill="none" stroke="#555" stroke-width="2"/>
+
+  <!-- Stylized landscape photo frame -->
+  <rect x="20" y="28" width="88" height="66" rx="4" ry="4" fill="#1a1a2e"/>
+  <rect x="20" y="28" width="88" height="66" rx="4" ry="4" fill="none" stroke="#7c7cf0" stroke-width="2"/>
+
+  <!-- Mountain silhouette -->
+  <polygon points="20,94 44,58 60,74 80,46 108,94" fill="#3a3a6e"/>
+  <polygon points="20,94 44,58 60,74 80,46 108,94" fill="none" stroke="#7c7cf0" stroke-width="1" opacity="0.5"/>
+
+  <!-- Sun -->
+  <circle cx="38" cy="44" r="8" fill="#f0c040"/>
+  <circle cx="38" cy="44" r="8" fill="none" stroke="#f0d060" stroke-width="1"/>
+
+  <!-- Pixel grid accent (the "pix" in pixview) -->
+  <g opacity="0.6">
+    <rect x="18" y="100" width="8" height="8" fill="#7c7cf0"/>
+    <rect x="28" y="100" width="8" height="8" fill="#5c5cd0"/>
+    <rect x="38" y="100" width="8" height="8" fill="#7c7cf0"/>
+    <rect x="48" y="100" width="8" height="8" fill="#5c5cd0"/>
+    <rect x="58" y="100" width="8" height="8" fill="#7c7cf0"/>
+    <rect x="68" y="100" width="8" height="8" fill="#5c5cd0"/>
+    <rect x="78" y="100" width="8" height="8" fill="#7c7cf0"/>
+    <rect x="88" y="100" width="8" height="8" fill="#5c5cd0"/>
+    <rect x="98" y="100" width="8" height="8" fill="#7c7cf0"/>
+  </g>
+</svg>

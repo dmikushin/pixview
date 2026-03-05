@@ -16,3 +16,16 @@ sources = files(
 executable('pixview', sources,
   dependencies : [gtkmm, gdkpixbuf],
   install : true)
+
+# Desktop file
+install_data('data/pixview.desktop',
+  install_dir : get_option('datadir') / 'applications')
+
+# Icons
+icon_sizes = ['48x48', '128x128', '256x256']
+foreach size : icon_sizes
+  install_data('data/icons/hicolor' / size / 'apps/pixview.png',
+    install_dir : get_option('datadir') / 'icons/hicolor' / size / 'apps')
+endforeach
+install_data('data/icons/hicolor/scalable/apps/pixview.svg',
+  install_dir : get_option('datadir') / 'icons/hicolor/scalable/apps')
