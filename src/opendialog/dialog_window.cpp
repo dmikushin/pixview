@@ -97,10 +97,19 @@ void DialogWindow::save_config() {
 }
 
 DialogWindow::DialogWindow(const std::string& start_dir) {
-    set_default_size(900, 600);
-    set_title("Open File");
-
     load_config();
+
+    // 75% of screen
+    auto display = Gdk::Display::get_default();
+    auto monitor = display->get_monitors()->get_typed_object<Gdk::Monitor>(0);
+    if (monitor) {
+        Gdk::Rectangle geom;
+        monitor->get_geometry(geom);
+        set_default_size(geom.get_width() * 3 / 4, geom.get_height() * 3 / 4);
+    } else {
+        set_default_size(1200, 800);
+    }
+    set_title("Open File");
 
     auto sz = std::to_string(font_size_) + "pt";
     auto sz_small = std::to_string(std::max(font_size_ - 1, 8)) + "pt";
