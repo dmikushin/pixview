@@ -54,6 +54,7 @@ private:
     bool show_hidden_ = false;
     SortMode sort_mode_ = SortMode::NameAsc;
     int font_size_ = 11;
+    bool fullscreen_mode_ = false;
 
     // Layout: preview as full-window background, list overlaid
     Gtk::Overlay overlay_;

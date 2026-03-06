@@ -67,6 +67,8 @@ void DialogWindow::load_config() {
             if (val == "name_desc") sort_mode_ = SortMode::NameDesc;
             if (val == "mtime_asc") sort_mode_ = SortMode::MtimeAsc;
             if (val == "mtime_desc") sort_mode_ = SortMode::MtimeDesc;
+        } else if (key == "window_mode") {
+            fullscreen_mode_ = (val == "fullscreen");
         } else if (key == "last_dir") {
             if (!val.empty() && std::filesystem::is_directory(val))
                 current_dir_ = val;
@@ -93,6 +95,7 @@ void DialogWindow::save_config() {
     std::ofstream f(path);
     f << "font_size=" << font_size_ << "\n";
     f << "sort_mode=" << sm << "\n";
+    f << "window_mode=" << (fullscreen_mode_ ? "fullscreen" : "floating") << "\n";
     f << "last_dir=" << current_dir_.string() << "\n";
 }
 
@@ -109,6 +112,7 @@ DialogWindow::DialogWindow(const std::string& start_dir) {
     } else {
         set_default_size(1200, 800);
     }
+    if (fullscreen_mode_) fullscreen();
     set_title("Open File");
 
     auto sz = std::to_string(font_size_) + "pt";
