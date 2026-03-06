@@ -1,7 +1,8 @@
 #include "dialog_window.hpp"
 #include <algorithm>
-#include <ctime>
+#include <chrono>
 #include <cstdlib>
+#include <ctime>
 #include <fstream>
 #include <set>
 
@@ -23,45 +24,87 @@ std::string DialogWindow::format_size(uintmax_t bytes) {
     return std::to_string(bytes / (1024ULL * 1024 * 1024)) + " G";
 }
 
-int DialogWindow::load_font_size() {
-    // $XDG_CONFIG_HOME/pixdialog/config, fallback ~/.config/pixdialog/config
-    std::string config_dir;
-    if (auto* xdg = std::getenv("XDG_CONFIG_HOME"))
-        config_dir = xdg;
-    else if (auto* home = std::getenv("HOME"))
-        config_dir = std::string(home) + "/.config";
-    else
-        return 11;
+std::string DialogWindow::format_mtime(std::time_t t) {
+    if (t == 0) return "";
+    auto* tm = std::localtime(&t);
+    char buf[32];
+    std::strftime(buf, sizeof(buf), "%b %d %H:%M", tm);
+    return buf;
+}
 
-    std::ifstream f(config_dir + "/pixdialog/config");
+std::string DialogWindow::config_path() {
+    std::string dir;
+    if (auto* xdg = std::getenv("XDG_CONFIG_HOME"))
+        dir = xdg;
+    else if (auto* home = std::getenv("HOME"))
+        dir = std::string(home) + "/.config";
+    else
+        return {};
+    return dir + "/pixdialog/config";
+}
+
+void DialogWindow::load_config() {
+    auto path = config_path();
+    if (path.empty()) return;
+
+    std::ifstream f(path);
     std::string line;
     while (std::getline(f, line)) {
-        // strip whitespace
         auto pos = line.find('=');
         if (pos == std::string::npos) continue;
         auto key = line.substr(0, pos);
         auto val = line.substr(pos + 1);
-        // trim
         key.erase(key.find_last_not_of(" \t") + 1);
         key.erase(0, key.find_first_not_of(" \t"));
         val.erase(val.find_last_not_of(" \t") + 1);
         val.erase(0, val.find_first_not_of(" \t"));
+
         if (key == "font_size") {
             int sz = std::atoi(val.c_str());
-            if (sz > 0) return sz;
+            if (sz > 0) font_size_ = sz;
+        } else if (key == "sort_mode") {
+            if (val == "name_asc")  sort_mode_ = SortMode::NameAsc;
+            if (val == "name_desc") sort_mode_ = SortMode::NameDesc;
+            if (val == "mtime_asc") sort_mode_ = SortMode::MtimeAsc;
+            if (val == "mtime_desc") sort_mode_ = SortMode::MtimeDesc;
+        } else if (key == "last_dir") {
+            if (!val.empty() && std::filesystem::is_directory(val))
+                current_dir_ = val;
         }
     }
-    return 11; // default: same as i3blocks
+}
+
+void DialogWindow::save_config() {
+    auto path = config_path();
+    if (path.empty()) return;
+
+    // Ensure directory exists
+    auto dir = std::filesystem::path(path).parent_path();
+    std::filesystem::create_directories(dir);
+
+    std::string sm;
+    switch (sort_mode_) {
+        case SortMode::NameAsc:  sm = "name_asc"; break;
+        case SortMode::NameDesc: sm = "name_desc"; break;
+        case SortMode::MtimeAsc: sm = "mtime_asc"; break;
+        case SortMode::MtimeDesc: sm = "mtime_desc"; break;
+    }
+
+    std::ofstream f(path);
+    f << "font_size=" << font_size_ << "\n";
+    f << "sort_mode=" << sm << "\n";
+    f << "last_dir=" << current_dir_.string() << "\n";
 }
 
 DialogWindow::DialogWindow(const std::string& start_dir) {
     set_default_size(900, 600);
     set_title("Open File");
 
-    int fs = load_font_size();
-    auto sz = std::to_string(fs) + "pt";
-    auto sz_small = std::to_string(std::max(fs - 1, 8)) + "pt";
-    int row_h = fs * 2 + 6;
+    load_config();
+
+    auto sz = std::to_string(font_size_) + "pt";
+    auto sz_small = std::to_string(std::max(font_size_ - 1, 8)) + "pt";
+    int row_h = font_size_ * 2 + 6;
 
     auto css = Gtk::CssProvider::create();
     css->load_from_string(
@@ -76,6 +119,10 @@ DialogWindow::DialogWindow(const std::string& start_dir) {
         "}\n"
         ".breadcrumb button:hover { background: rgba(59, 66, 97, 0.9); }\n"
         ".breadcrumb-sep { color: #565f89; font-size: " + sz + "; padding: 0 2px; }\n"
+        ".sort-btn { font-family: monospace; font-size: " + sz_small + "; color: #7dcfff;"
+        "  background: rgba(36, 40, 59, 0.85); border: none; border-radius: 3px;"
+        "  padding: 2px 10px; margin: 0 1px; }\n"
+        ".sort-btn:hover { background: rgba(59, 66, 97, 0.9); color: #c0caf5; }\n"
 
         ".mc-list { background-color: rgba(26, 27, 38, 0.75); }\n"
         ".mc-list row { padding: 1px 6px; min-height: " + std::to_string(row_h) + "px;"
@@ -86,7 +133,7 @@ DialogWindow::DialogWindow(const std::string& start_dir) {
         ".mc-name  { font-family: monospace; font-size: " + sz + "; color: #a9b1d6; }\n"
         ".mc-dir   { font-family: monospace; font-size: " + sz + "; color: #e0af68; font-weight: bold; }\n"
         ".mc-img   { font-family: monospace; font-size: " + sz + "; color: #9ece6a; }\n"
-        ".mc-size  { font-family: monospace; font-size: " + sz + "; color: #565f89; }\n"
+        ".mc-mtime { font-family: monospace; font-size: " + sz + "; color: #565f89; }\n"
         ".mc-updir { font-family: monospace; font-size: " + sz + "; color: #bb9af7; font-weight: bold; }\n"
 
         ".preview-info { font-family: monospace; font-size: " + sz_small + "; color: #c0caf5;"
@@ -109,8 +156,28 @@ DialogWindow::DialogWindow(const std::string& start_dir) {
     preview_picture_.set_hexpand(true);
     preview_picture_.set_vexpand(true);
 
-    // Breadcrumb bar
+    // Breadcrumb bar + sort indicator
     breadcrumb_box_.add_css_class("breadcrumb");
+    sort_btn_.add_css_class("sort-btn");
+    sort_btn_.set_halign(Gtk::Align::END);
+    sort_btn_.set_hexpand(true);
+    sort_btn_.signal_clicked().connect([this]() {
+        // Cycle: name↑ → name↓ → date↓ → date↑ → name↑
+        switch (sort_mode_) {
+            case SortMode::NameAsc:   sort_mode_ = SortMode::NameDesc; break;
+            case SortMode::NameDesc:  sort_mode_ = SortMode::MtimeDesc; break;
+            case SortMode::MtimeDesc: sort_mode_ = SortMode::MtimeAsc; break;
+            case SortMode::MtimeAsc:  sort_mode_ = SortMode::NameAsc; break;
+        }
+        thumb_cancel_ = true;
+        if (thumb_worker_.joinable()) thumb_worker_.join();
+        thumb_cancel_ = false;
+        sort_entries();
+        save_config();
+        update_sort_label();
+        populate_list();
+        load_thumbnails();
+    });
     main_box_.append(breadcrumb_box_);
 
     // File list (semi-transparent overlay)
@@ -159,7 +226,12 @@ DialogWindow::DialogWindow(const std::string& start_dir) {
         sigc::mem_fun(*this, &DialogWindow::on_key_pressed), false);
     add_controller(key_ctrl);
 
-    navigate_to(start_dir);
+    // Use last_dir from config if start_dir is default
+    std::string effective_dir = start_dir;
+    if (start_dir == "." && !current_dir_.empty())
+        effective_dir = current_dir_.string();
+
+    navigate_to(effective_dir);
 }
 
 DialogWindow::~DialogWindow() {
@@ -185,7 +257,7 @@ void DialogWindow::navigate_to(const std::string& dir) {
 
     // Parent directory
     if (current_dir_ != current_dir_.root_path()) {
-        entries_.push_back({"..", current_dir_.parent_path().string(), true, 0});
+        entries_.push_back({"..", current_dir_.parent_path().string(), true, 0, 0});
     }
 
     std::vector<FileEntry> dirs, files;
@@ -201,21 +273,53 @@ void DialogWindow::navigate_to(const std::string& dir) {
             if (!fe.is_dir) {
                 try { fe.size = e.file_size(); } catch (...) {}
             }
+            try {
+                auto ftime = e.last_write_time();
+                auto sctp = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
+                    ftime - decltype(ftime)::clock::now() + std::chrono::system_clock::now());
+                fe.mtime = std::chrono::system_clock::to_time_t(sctp);
+            } catch (...) {}
             (fe.is_dir ? dirs : files).push_back(std::move(fe));
         }
     } catch (...) {}
 
-    auto cmp = [](const FileEntry& a, const FileEntry& b) { return a.name < b.name; };
-    std::sort(dirs.begin(), dirs.end(), cmp);
-    std::sort(files.begin(), files.end(), cmp);
-
     entries_.insert(entries_.end(), dirs.begin(), dirs.end());
     entries_.insert(entries_.end(), files.begin(), files.end());
+    sort_entries();
 
+    save_config();
     set_title(current_dir_.string());
     build_breadcrumb();
     populate_list();
     load_thumbnails();
+}
+
+void DialogWindow::sort_entries() {
+    // entries_ has ".." at front (if present), skip it — sort dirs and files
+    // separately in navigate_to before inserting. This method is called
+    // on the dirs/files vectors indirectly via navigate_to's local vars.
+    // Actually, we need to sort after building the full list.
+    // Let's sort in-place, keeping ".." pinned at index 0.
+
+    auto begin = entries_.begin();
+    if (!entries_.empty() && entries_[0].name == "..") ++begin;
+
+    // Partition into dirs and files
+    auto dir_end = std::stable_partition(begin, entries_.end(),
+        [](const FileEntry& e) { return e.is_dir; });
+
+    auto cmp = [this](const FileEntry& a, const FileEntry& b) {
+        switch (sort_mode_) {
+            case SortMode::NameAsc:   return a.name < b.name;
+            case SortMode::NameDesc:  return a.name > b.name;
+            case SortMode::MtimeAsc:  return a.mtime < b.mtime;
+            case SortMode::MtimeDesc: return a.mtime > b.mtime;
+        }
+        return false;
+    };
+
+    std::sort(begin, dir_end, cmp);
+    std::sort(dir_end, entries_.end(), cmp);
 }
 
 void DialogWindow::build_breadcrumb() {
@@ -244,6 +348,19 @@ void DialogWindow::build_breadcrumb() {
         auto path = segments[i].second;
         btn->signal_clicked().connect([this, path]() { navigate_to(path); });
         breadcrumb_box_.append(*btn);
+    }
+
+    // Sort indicator at the end
+    update_sort_label();
+    breadcrumb_box_.append(sort_btn_);
+}
+
+void DialogWindow::update_sort_label() {
+    switch (sort_mode_) {
+        case SortMode::NameAsc:   sort_btn_.set_label("name ↑"); break;
+        case SortMode::NameDesc:  sort_btn_.set_label("name ↓"); break;
+        case SortMode::MtimeAsc:  sort_btn_.set_label("date ↑"); break;
+        case SortMode::MtimeDesc: sort_btn_.set_label("date ↓"); break;
     }
 }
 
@@ -275,17 +392,16 @@ void DialogWindow::populate_list() {
         else name_lbl->add_css_class("mc-name");
         row->append(*name_lbl);
 
-        // Size / type
-        std::string size_text;
-        if (e.name == "..") size_text = "UP-DIR";
-        else if (e.is_dir) size_text = "<DIR>";
-        else size_text = format_size(e.size);
+        // Modification time
+        std::string time_text;
+        if (e.name == "..") time_text = "UP-DIR";
+        else if (e.mtime > 0) time_text = format_mtime(e.mtime);
 
-        auto* size_lbl = Gtk::make_managed<Gtk::Label>(size_text);
-        size_lbl->set_xalign(1);
-        size_lbl->add_css_class("mc-size");
-        size_lbl->set_size_request(80, -1);
-        row->append(*size_lbl);
+        auto* mtime_lbl = Gtk::make_managed<Gtk::Label>(time_text);
+        mtime_lbl->set_xalign(1);
+        mtime_lbl->add_css_class("mc-mtime");
+        mtime_lbl->set_size_request(120, -1);
+        row->append(*mtime_lbl);
 
         list_box_.append(*row);
     }
@@ -350,6 +466,26 @@ void DialogWindow::update_preview(int idx) {
     }
 }
 
+void DialogWindow::cycle_sort(bool by_date) {
+    if (by_date) {
+        sort_mode_ = (sort_mode_ == SortMode::MtimeDesc)
+            ? SortMode::MtimeAsc : SortMode::MtimeDesc;
+    } else {
+        sort_mode_ = (sort_mode_ == SortMode::NameAsc)
+            ? SortMode::NameDesc : SortMode::NameAsc;
+    }
+
+    thumb_cancel_ = true;
+    if (thumb_worker_.joinable()) thumb_worker_.join();
+    thumb_cancel_ = false;
+
+    sort_entries();
+    save_config();
+    update_sort_label();
+    populate_list();
+    load_thumbnails();
+}
+
 bool DialogWindow::on_key_pressed(guint keyval, guint keycode, Gdk::ModifierType state) {
     bool ctrl = (state & Gdk::ModifierType::CONTROL_MASK) != Gdk::ModifierType{};
 
@@ -362,6 +498,11 @@ bool DialogWindow::on_key_pressed(guint keyval, guint keycode, Gdk::ModifierType
             return true;
         }
     }
+
+    // Letter keys for sort
+    auto key = gdk_keyval_to_lower(keyval);
+    if (key == GDK_KEY_n) { cycle_sort(false); return true; }
+    if (key == GDK_KEY_d) { cycle_sort(true); return true; }
 
     switch (keycode) {
         case 9: // Escape
