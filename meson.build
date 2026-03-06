@@ -17,6 +17,16 @@ executable('pixview', sources,
   dependencies : [gtkmm, gdkpixbuf],
   install : true)
 
+# Open dialog utility
+dialog_sources = files(
+  'src/opendialog/main.cpp',
+  'src/opendialog/dialog_window.cpp',
+)
+
+executable('pixdialog', dialog_sources,
+  dependencies : [gtkmm, gdkpixbuf],
+  install : true)
+
 # Desktop file
 install_data('data/pixview.desktop',
   install_dir : get_option('datadir') / 'applications')
