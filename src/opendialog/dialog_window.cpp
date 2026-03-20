@@ -80,7 +80,6 @@ void DialogWindow::save_config() {
     auto path = config_path();
     if (path.empty()) return;
 
-    // Ensure directory exists
     auto dir = std::filesystem::path(path).parent_path();
     std::filesystem::create_directories(dir);
 
@@ -99,7 +98,11 @@ void DialogWindow::save_config() {
     f << "last_dir=" << current_dir_.string() << "\n";
 }
 
-DialogWindow::DialogWindow(const std::string& start_dir) {
+DialogWindow::DialogWindow(const std::string& start_dir,
+                           bool save_mode, bool directory_mode, bool multiple_mode,
+                           const std::string& initial_filename)
+    : save_mode_(save_mode), directory_mode_(directory_mode), multiple_mode_(multiple_mode)
+{
     load_config();
 
     // 75% of screen
@@ -113,7 +116,11 @@ DialogWindow::DialogWindow(const std::string& start_dir) {
         set_default_size(1200, 800);
     }
     if (fullscreen_mode_) fullscreen();
-    set_title("Open File");
+
+    if (save_mode_) set_title("Save File");
+    else if (directory_mode_) set_title("Select Directory");
+    else if (multiple_mode_) set_title("Select Files");
+    else set_title("Open File");
 
     auto sz = std::to_string(font_size_) + "pt";
     auto sz_small = std::to_string(std::max(font_size_ - 1, 8)) + "pt";
@@ -148,9 +155,17 @@ DialogWindow::DialogWindow(const std::string& start_dir) {
         ".mc-img   { font-family: monospace; font-size: " + sz + "; color: #9ece6a; }\n"
         ".mc-mtime { font-family: monospace; font-size: " + sz + "; color: #565f89; }\n"
         ".mc-updir { font-family: monospace; font-size: " + sz + "; color: #bb9af7; font-weight: bold; }\n"
+        ".mc-mark  { font-family: monospace; font-size: " + sz + "; color: #7aa2f7; }\n"
 
         ".preview-info { font-family: monospace; font-size: " + sz_small + "; color: #c0caf5;"
         "  background-color: rgba(22, 22, 30, 0.7); padding: 2px 8px; border-radius: 3px; }\n"
+
+        ".save-bar { background-color: rgba(22, 22, 30, 0.82); padding: 6px 8px; }\n"
+        ".save-bar label { font-family: monospace; font-size: " + sz + "; color: #7aa2f7; }\n"
+        ".save-bar entry { background: rgba(36, 40, 59, 0.85); color: #c0caf5;"
+        "  border: 1px solid rgba(122, 162, 247, 0.5); font-family: monospace;"
+        "  font-size: " + sz + "; padding: 4px 8px; border-radius: 3px;"
+        "  caret-color: #c0caf5; }\n"
 
         ".bottom-bar { background-color: rgba(22, 22, 30, 0.82); padding: 6px 8px; }\n"
         ".bottom-bar button {"
@@ -175,7 +190,6 @@ DialogWindow::DialogWindow(const std::string& start_dir) {
     sort_btn_.set_halign(Gtk::Align::END);
     sort_btn_.set_hexpand(true);
     sort_btn_.signal_clicked().connect([this]() {
-        // Cycle: name↑ → name↓ → date↓ → date↑ → name↑
         switch (sort_mode_) {
             case SortMode::NameAsc:   sort_mode_ = SortMode::NameDesc; break;
             case SortMode::NameDesc:  sort_mode_ = SortMode::MtimeDesc; break;
@@ -203,7 +217,20 @@ DialogWindow::DialogWindow(const std::string& start_dir) {
     scroll_.set_vexpand(true);
     main_box_.append(scroll_);
 
-    // Bottom bar: [Paste] [info...] [Cancel] [Open]
+    // Save mode: filename entry bar
+    if (save_mode_) {
+        save_bar_.add_css_class("save-bar");
+        auto* label = Gtk::make_managed<Gtk::Label>("Filename:");
+        save_bar_.append(*label);
+        filename_entry_.set_hexpand(true);
+        filename_entry_.set_text(initial_filename);
+        filename_entry_.signal_activate().connect(
+            sigc::mem_fun(*this, &DialogWindow::confirm_selection));
+        save_bar_.append(filename_entry_);
+        main_box_.append(save_bar_);
+    }
+
+    // Bottom bar
     button_box_.add_css_class("bottom-bar");
     preview_info_.add_css_class("preview-info");
     preview_info_.set_hexpand(true);
@@ -212,6 +239,10 @@ DialogWindow::DialogWindow(const std::string& start_dir) {
     button_box_.append(paste_btn_);
     button_box_.append(preview_info_);
     button_box_.append(cancel_btn_);
+
+    if (save_mode_) open_btn_.set_label("Save");
+    else if (directory_mode_) open_btn_.set_label("Select");
+    else if (multiple_mode_) open_btn_.set_label("Select (0)");
     button_box_.append(open_btn_);
     main_box_.append(button_box_);
 
@@ -229,7 +260,7 @@ DialogWindow::DialogWindow(const std::string& start_dir) {
         sigc::mem_fun(*this, &DialogWindow::on_row_selected));
     cancel_btn_.signal_clicked().connect([this]() { close(); });
     open_btn_.signal_clicked().connect(
-        sigc::mem_fun(*this, &DialogWindow::open_selected));
+        sigc::mem_fun(*this, &DialogWindow::confirm_selection));
     paste_btn_.signal_clicked().connect(
         sigc::mem_fun(*this, &DialogWindow::paste_clipboard));
 
@@ -308,16 +339,9 @@ void DialogWindow::navigate_to(const std::string& dir) {
 }
 
 void DialogWindow::sort_entries() {
-    // entries_ has ".." at front (if present), skip it — sort dirs and files
-    // separately in navigate_to before inserting. This method is called
-    // on the dirs/files vectors indirectly via navigate_to's local vars.
-    // Actually, we need to sort after building the full list.
-    // Let's sort in-place, keeping ".." pinned at index 0.
-
     auto begin = entries_.begin();
     if (!entries_.empty() && entries_[0].name == "..") ++begin;
 
-    // Partition into dirs and files
     auto dir_end = std::stable_partition(begin, entries_.end(),
         [](const FileEntry& e) { return e.is_dir; });
 
@@ -363,7 +387,6 @@ void DialogWindow::build_breadcrumb() {
         breadcrumb_box_.append(*btn);
     }
 
-    // Sort indicator at the end
     update_sort_label();
     breadcrumb_box_.append(sort_btn_);
 }
@@ -385,6 +408,14 @@ void DialogWindow::populate_list() {
     for (size_t i = 0; i < entries_.size(); ++i) {
         auto& e = entries_[i];
         auto* row = Gtk::make_managed<Gtk::Box>(Gtk::Orientation::HORIZONTAL, 8);
+
+        // Multi-select mark
+        if (multiple_mode_ && !e.is_dir) {
+            bool marked = marked_paths_.count(e.full_path) > 0;
+            auto* mark = Gtk::make_managed<Gtk::Label>(marked ? "[+]" : "[ ]");
+            mark->add_css_class("mc-mark");
+            row->append(*mark);
+        }
 
         // Icon / thumbnail placeholder
         auto* icon = Gtk::make_managed<Gtk::Image>();
@@ -432,12 +463,29 @@ void DialogWindow::on_row_activated(Gtk::ListBoxRow* row) {
     if (idx < 0 || idx >= static_cast<int>(entries_.size())) return;
 
     auto& e = entries_[idx];
+
+    // Directories always navigate (in all modes)
     if (e.is_dir) {
         navigate_to(e.full_path);
-    } else {
-        file_selected_.emit(e.full_path);
-        close();
+        return;
     }
+
+    // Save mode: populate filename entry
+    if (save_mode_) {
+        filename_entry_.set_text(e.name);
+        filename_entry_.grab_focus();
+        return;
+    }
+
+    // Multiple mode: toggle mark
+    if (multiple_mode_) {
+        toggle_mark(idx);
+        return;
+    }
+
+    // Default single-file open
+    file_selected_.emit(e.full_path);
+    close();
 }
 
 void DialogWindow::on_row_selected(Gtk::ListBoxRow* row) {
@@ -447,6 +495,12 @@ void DialogWindow::on_row_selected(Gtk::ListBoxRow* row) {
     if (idx < 0 || idx >= static_cast<int>(entries_.size())) return;
 
     auto& e = entries_[idx];
+
+    // In save mode, fill entry with selected filename
+    if (save_mode_ && !e.is_dir && e.name != "..") {
+        filename_entry_.set_text(e.name);
+    }
+
     if (!e.is_dir && is_image(e.name)) {
         int capture_idx = idx;
         preview_timeout_ = Glib::signal_timeout().connect([this, capture_idx]() {
@@ -477,6 +531,71 @@ void DialogWindow::update_preview(int idx) {
         preview_picture_.set_paintable(Glib::RefPtr<Gdk::Paintable>());
         preview_info_.set_text(e.name);
     }
+}
+
+void DialogWindow::toggle_mark(int idx) {
+    if (idx < 0 || idx >= static_cast<int>(entries_.size())) return;
+    auto& e = entries_[idx];
+    if (e.is_dir) return;
+
+    if (marked_paths_.count(e.full_path))
+        marked_paths_.erase(e.full_path);
+    else
+        marked_paths_.insert(e.full_path);
+
+    thumb_cancel_ = true;
+    if (thumb_worker_.joinable()) thumb_worker_.join();
+    thumb_cancel_ = false;
+
+    update_open_btn();
+    populate_list();
+    load_thumbnails();
+
+    // Re-select the row we were on
+    if (auto* row = list_box_.get_row_at_index(idx)) {
+        list_box_.select_row(*row);
+        row->grab_focus();
+    }
+}
+
+void DialogWindow::update_open_btn() {
+    if (multiple_mode_) {
+        open_btn_.set_label("Select (" + std::to_string(marked_paths_.size()) + ")");
+    }
+}
+
+void DialogWindow::confirm_selection() {
+    if (save_mode_) {
+        auto filename = std::string(filename_entry_.get_text());
+        if (!filename.empty()) {
+            auto path = (current_dir_ / filename).string();
+            file_selected_.emit(path);
+            close();
+        }
+        return;
+    }
+
+    if (directory_mode_) {
+        file_selected_.emit(current_dir_.string());
+        close();
+        return;
+    }
+
+    if (multiple_mode_) {
+        if (marked_paths_.empty()) return;
+        std::string result;
+        for (auto& p : marked_paths_) {
+            if (!result.empty()) result += '\n';
+            result += p;
+        }
+        file_selected_.emit(result);
+        close();
+        return;
+    }
+
+    // Default: single file — activate selected row
+    if (auto* row = list_box_.get_selected_row())
+        on_row_activated(row);
 }
 
 void DialogWindow::cycle_sort(bool by_date) {
@@ -512,6 +631,21 @@ bool DialogWindow::on_key_pressed(guint keyval, guint keycode, Gdk::ModifierType
         }
     }
 
+    // Don't intercept letter keys when filename entry has focus
+    if (save_mode_ && filename_entry_.has_focus())
+        return false;
+
+    // Space in multiple mode: toggle mark
+    if (multiple_mode_ && keycode == 65) { // Space
+        if (auto* row = list_box_.get_selected_row()) {
+            int idx = row->get_index();
+            if (idx >= 0 && idx < static_cast<int>(entries_.size()) && !entries_[idx].is_dir) {
+                toggle_mark(idx);
+                return true;
+            }
+        }
+    }
+
     // Letter keys for sort
     auto key = gdk_keyval_to_lower(keyval);
     if (key == GDK_KEY_n) { cycle_sort(false); return true; }
@@ -532,11 +666,6 @@ bool DialogWindow::on_key_pressed(guint keyval, guint keycode, Gdk::ModifierType
 void DialogWindow::go_up() {
     if (current_dir_ != current_dir_.root_path())
         navigate_to(current_dir_.parent_path().string());
-}
-
-void DialogWindow::open_selected() {
-    if (auto* row = list_box_.get_selected_row())
-        on_row_activated(row);
 }
 
 void DialogWindow::paste_clipboard() {

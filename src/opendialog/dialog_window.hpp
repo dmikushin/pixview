@@ -6,6 +6,7 @@
 #include <thread>
 #include <atomic>
 #include <memory>
+#include <set>
 
 enum class SortMode { NameAsc, NameDesc, MtimeAsc, MtimeDesc };
 
@@ -19,7 +20,9 @@ struct FileEntry {
 
 class DialogWindow : public Gtk::Window {
 public:
-    explicit DialogWindow(const std::string& start_dir);
+    DialogWindow(const std::string& start_dir,
+                 bool save_mode, bool directory_mode, bool multiple_mode,
+                 const std::string& initial_filename);
     ~DialogWindow() override;
 
     using FileSignal = sigc::signal<void(const std::string&)>;
@@ -34,7 +37,9 @@ private:
     void on_row_selected(Gtk::ListBoxRow* row);
     bool on_key_pressed(guint keyval, guint keycode, Gdk::ModifierType state);
     void go_up();
-    void open_selected();
+    void confirm_selection();
+    void toggle_mark(int idx);
+    void update_open_btn();
     void paste_clipboard();
     void on_clipboard_ready(Glib::RefPtr<Gio::AsyncResult>& result);
     void update_preview(int idx);
@@ -48,6 +53,14 @@ private:
     static std::string config_path();
     void load_config();
     void save_config();
+
+    // Mode flags
+    bool save_mode_ = false;
+    bool directory_mode_ = false;
+    bool multiple_mode_ = false;
+
+    // Multiple mode state
+    std::set<std::string> marked_paths_;
 
     std::filesystem::path current_dir_;
     std::vector<FileEntry> entries_;
@@ -65,6 +78,10 @@ private:
     Gtk::ScrolledWindow scroll_;
     Gtk::ListBox list_box_;
     Gtk::Label preview_info_;
+
+    // Save mode bar
+    Gtk::Box save_bar_{Gtk::Orientation::HORIZONTAL, 8};
+    Gtk::Entry filename_entry_;
 
     // Bottom bar
     Gtk::Box button_box_{Gtk::Orientation::HORIZONTAL, 4};

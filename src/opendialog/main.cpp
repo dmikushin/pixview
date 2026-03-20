@@ -6,9 +6,16 @@
 int main(int argc, char* argv[]) {
     auto app = Gtk::Application::create("org.pixview.dialog");
 
-    std::string start_dir = ".";
+    bool save_mode = false, dir_mode = false, multi_mode = false;
+    std::string initial_filename, start_dir = ".";
+
     for (int i = 1; i < argc; ++i) {
-        if (argv[i][0] != '-') { start_dir = argv[i]; break; }
+        std::string arg = argv[i];
+        if (arg == "--save") save_mode = true;
+        else if (arg == "--directory") dir_mode = true;
+        else if (arg == "--multiple") multi_mode = true;
+        else if (arg == "--filename" && i + 1 < argc) initial_filename = argv[++i];
+        else if (arg[0] != '-') start_dir = arg;
     }
 
     int result = 1;
@@ -17,7 +24,8 @@ int main(int argc, char* argv[]) {
 
     app->signal_activate().connect([&]() {
         if (!window) {
-            window = std::make_unique<DialogWindow>(start_dir);
+            window = std::make_unique<DialogWindow>(
+                start_dir, save_mode, dir_mode, multi_mode, initial_filename);
             app->add_window(*window);
             window->signal_file_selected().connect([&](const std::string& path) {
                 selected = path;
