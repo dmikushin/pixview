@@ -1,6 +1,7 @@
 #include <gtkmm.h>
 #include <cstdlib>
 #include <filesystem>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -35,15 +36,37 @@ int main(int argc, char* argv[]) {
     if (!ensure_display()) return 1;
 
     bool singleton = false;
+    std::string file_path;
     for (int i = 1; i < argc; ++i) {
-        if (std::string(argv[i]) == "--singleton") { singleton = true; break; }
+        std::string arg = argv[i];
+        if (arg == "--singleton") singleton = true;
+        else if (arg[0] != '-') file_path = arg;
     }
 
+    // Per-file singleton: each unique file gets its own app instance.
+    // Same file opened twice → activates existing window.
+    // --singleton → global singleton (one window for everything).
+    std::string app_id = "org.pixview.app";
     auto flags = Gio::Application::Flags::HANDLES_OPEN;
-    if (!singleton)
-        flags |= Gio::Application::Flags::NON_UNIQUE;
 
-    auto app = Gtk::Application::create("org.pixview.app", flags);
+    if (singleton) {
+        // Global singleton: one instance for all files
+    } else if (!file_path.empty()) {
+        // Per-file singleton: unique app ID per canonical path
+        try {
+            auto canonical = std::filesystem::canonical(file_path);
+            auto hash = std::hash<std::string>{}(canonical.string());
+            app_id = "org.pixview.f" + std::to_string(hash);
+        } catch (...) {
+            // File doesn't exist yet — non-unique fallback
+            flags |= Gio::Application::Flags::NON_UNIQUE;
+        }
+    } else {
+        // No file specified — non-unique
+        flags |= Gio::Application::Flags::NON_UNIQUE;
+    }
+
+    auto app = Gtk::Application::create(app_id, flags);
 
     std::unique_ptr<AppWindow> window;
 
@@ -53,13 +76,22 @@ int main(int argc, char* argv[]) {
             app->add_window(*window);
             window->show();
         }
+        if (window) window->present();
     });
 
     app->signal_open().connect([&](const Gio::Application::type_vec_files& files,
                                     const Glib::ustring& /*hint*/) {
+        // First file goes to this instance's window
         app->activate();
         if (!files.empty() && window) {
             window->open_file(files[0]->get_path());
+        }
+        // Additional files → spawn separate pixview instances
+        for (size_t i = 1; i < files.size(); ++i) {
+            auto path = files[i]->get_path();
+            if (!path.empty()) {
+                Glib::spawn_command_line_async("pixview \"" + path + "\"");
+            }
         }
     });
 
