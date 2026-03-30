@@ -154,12 +154,36 @@ void AppWindow::open_file(const std::string& path) {
     }
     image_view_.load_image(image_list_.current());
     update_title();
+    watch_current_file();
 }
 
 void AppWindow::navigate(bool changed) {
     if (!changed || image_list_.empty()) return;
     image_view_.load_image(image_list_.current());
     update_title();
+    watch_current_file();
+}
+
+void AppWindow::watch_current_file() {
+    file_monitor_.reset();
+    if (image_list_.empty()) return;
+
+    auto file = Gio::File::create_for_path(image_list_.current());
+    try {
+        file_monitor_ = file->monitor_file();
+        file_monitor_->signal_changed().connect(
+            [this](const Glib::RefPtr<Gio::File>&,
+                   const Glib::RefPtr<Gio::File>&,
+                   Gio::FileMonitor::Event event) {
+                if (event == Gio::FileMonitor::Event::CHANGES_DONE_HINT ||
+                    event == Gio::FileMonitor::Event::CHANGED) {
+                    if (!image_list_.empty()) {
+                        image_view_.load_image(image_list_.current());
+                        update_title();
+                    }
+                }
+            });
+    } catch (...) {}
 }
 
 void AppWindow::update_title() {

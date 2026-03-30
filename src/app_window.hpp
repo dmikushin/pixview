@@ -19,9 +19,12 @@ private:
     void hide_thumbnails();
     void save_crop(Glib::RefPtr<Gdk::Pixbuf> cropped);
     void copy_path_to_clipboard();
+    void watch_current_file();
 
     ImageView image_view_;
     ImageList image_list_;
+
+    Glib::RefPtr<Gio::FileMonitor> file_monitor_;
 
     Gtk::Stack stack_;
     ThumbnailView thumbnail_view_;
