@@ -42,12 +42,18 @@ bool ImageList::load(const std::string& file_path) {
 }
 
 bool ImageList::next() {
-    if (index_ + 1 < static_cast<int>(files_.size())) { ++index_; return true; }
+    if (files_.empty()) return false;
+    int last = static_cast<int>(files_.size()) - 1;
+    if (index_ < last) { ++index_; return true; }
+    if (index_ == last && last > 0) { index_ = 0; return true; }
     return false;
 }
 
 bool ImageList::prev() {
+    if (files_.empty()) return false;
     if (index_ > 0) { --index_; return true; }
+    int last = static_cast<int>(files_.size()) - 1;
+    if (index_ == 0 && last > 0) { index_ = last; return true; }
     return false;
 }
 
