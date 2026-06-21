@@ -1,0 +1,9 @@
+[filechooser]
+cmd=__HOME__/.config/xdg-desktop-portal-termfilechooser/pixdialog-wrapper.sh
+default_dir=$HOME
+# create_help_file=0 is REQUIRED — otherwise portal creates a placeholder file
+# at the suggested save path and stat()s the result, rejecting any new filename
+# that the user types in pixdialog's entry (because that file doesn't exist yet).
+create_help_file=0
+open_mode=suggested
+save_mode=suggested
