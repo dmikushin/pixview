@@ -15,6 +15,10 @@ TagsOverlay::TagsOverlay() : Gtk::Box(Gtk::Orientation::VERTICAL) {
     set_visible(false);
 }
 
+TagsOverlay::~TagsOverlay() {
+    hint_reset_.disconnect();
+}
+
 void TagsOverlay::build_ui() {
     // Match pixdialog's Tokyo Night palette: panel at 88% opacity.
     auto css = Gtk::CssProvider::create();
@@ -119,12 +123,6 @@ void TagsOverlay::set_current_path(const std::string& current_path) {
     current_path_ = current_path;
     if (!active_) return;
     load_current_tags();
-    rebuild_chips();
-}
-
-void TagsOverlay::refresh_dir_universe() {
-    if (!active_) return;
-    load_dir_universe();
     rebuild_chips();
 }
 

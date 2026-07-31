@@ -29,6 +29,10 @@ namespace pixview {
 class TagsOverlay : public Gtk::Box {
 public:
     TagsOverlay();
+    // Cancels the pending hint-reset timeout. Glib::signal_timeout() lambdas
+    // are not tracked by sigc::trackable, so a timer capturing `this` would
+    // fire on a destroyed object if the window closes within the timeout.
+    ~TagsOverlay() override;
 
     // Show the panel and refresh its state from `current_path`.
     // `dir` is used to collect the tag universe; passing the directory avoids
@@ -40,10 +44,6 @@ public:
     // directory tag universe cached. Called when the user navigates while the
     // overlay is open.
     void set_current_path(const std::string& current_path);
-
-    // Refresh the directory-wide tag universe (e.g. after writing a new tag
-    // to some other image in the same dir).
-    void refresh_dir_universe();
 
     bool active() const { return active_; }
 
