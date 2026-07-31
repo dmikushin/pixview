@@ -124,6 +124,10 @@ void TagsOverlay::set_current_path(const std::string& current_path) {
     if (!active_) return;
     load_current_tags();
     rebuild_chips();
+    // rebuild_chips() destroys the chip widgets, which drops focus if it was on
+    // one of them. Put it back in the entry so the user can keep flipping
+    // through images and typing new tags without reaching for the mouse.
+    entry_.grab_focus();
 }
 
 void TagsOverlay::load_dir_universe() {

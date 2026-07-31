@@ -52,3 +52,13 @@ test('image_tags_contracts',
     'src/image_tags.cpp',
     include_directories : include_directories('src'),
     dependencies : [gtkmm, gdkpixbuf, exiv2]))
+
+# Workflow-level check: create a tag on one image, navigate to the next, and
+# assert the tag is still offered for one-click assignment. Covers the state
+# transitions TagsOverlay performs, without needing a display.
+test('tag_workflow',
+  executable('test_tag_workflow',
+    'test/test_tag_workflow.cpp',
+    'src/image_tags.cpp',
+    include_directories : include_directories('src'),
+    dependencies : [gtkmm, gdkpixbuf, exiv2]))

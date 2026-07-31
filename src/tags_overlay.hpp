@@ -47,6 +47,12 @@ public:
 
     bool active() const { return active_; }
 
+    // True when the "new tag" field is empty. The window's key handler uses
+    // this to decide whether Left/Right mean "previous/next image" or
+    // "move the text cursor": stealing the arrows while the user is mid-word
+    // would make the field impossible to edit.
+    bool entry_is_empty() const { return entry_.get_text_length() == 0; }
+
 private:
     void build_ui();
     void load_dir_universe();

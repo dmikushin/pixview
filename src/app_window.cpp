@@ -59,6 +59,13 @@ AppWindow::AppWindow() {
 
 void AppWindow::setup_key_controller() {
     auto key_ctrl = Gtk::EventControllerKey::create();
+    // CAPTURE phase: the tags overlay puts focus in a Gtk::Entry, whose
+    // internal GtkText binds Left/Right to its move-cursor action and consumes
+    // them. In the default BUBBLE phase the window would never see the arrows,
+    // so navigating to the next image while tagging would be impossible.
+    // Capturing first lets on_key_pressed() claim the navigation keys and
+    // return false for everything else, so typing in the entry still works.
+    key_ctrl->set_propagation_phase(Gtk::PropagationPhase::CAPTURE);
     key_ctrl->signal_key_pressed().connect(
         sigc::mem_fun(*this, &AppWindow::on_key_pressed), false);
     add_controller(key_ctrl);
@@ -68,7 +75,8 @@ bool AppWindow::on_key_pressed(guint keyval, guint keycode, Gdk::ModifierType st
     bool shift = (state & Gdk::ModifierType::SHIFT_MASK) != Gdk::ModifierType{};
     bool ctrl = (state & Gdk::ModifierType::CONTROL_MASK) != Gdk::ModifierType{};
 
-    if (ctrl && gdk_keyval_to_lower(keyval) == GDK_KEY_c) {
+    if (ctrl && gdk_keyval_to_lower(keyval) == GDK_KEY_c &&
+        !tags_overlay_.active()) {
         copy_path_to_clipboard();
         return true;
     }
@@ -85,9 +93,11 @@ bool AppWindow::on_key_pressed(guint keyval, guint keycode, Gdk::ModifierType st
         return false;
     }
 
-    // If the tags overlay is open, Esc / Shift+T close it, navigation still
-    // works (so the user can flip through images while tagging), everything
-    // else goes to the overlay's entry.
+    // If the tags overlay is open, focus lives in its text entry. This handler
+    // runs in the CAPTURE phase, so it sees keys before the entry does — claim
+    // only what the tagging workflow needs and let everything else fall through
+    // to the entry. Home/End are deliberately NOT claimed: inside a text field
+    // they must still jump to line start/end.
     if (tags_overlay_.active()) {
         if (keycode == keycode::Escape) {
             tags_overlay_.deactivate();
@@ -97,22 +107,20 @@ bool AppWindow::on_key_pressed(guint keyval, guint keycode, Gdk::ModifierType st
             tags_overlay_.deactivate();
             return true;
         }
-        // Allow navigation while tagging
-        switch (keycode) {
-            case keycode::Left:
-                navigate(image_list_.prev());
-                return true;
-            case keycode::Right:
-                navigate(image_list_.next());
-                return true;
-            case keycode::Home:
-                navigate(image_list_.go_first());
-                return true;
-            case keycode::End:
-                navigate(image_list_.go_last());
-                return true;
-            default:
-                break;
+        // Flip through images without leaving the tag panel. Only while the
+        // new-tag field is empty — otherwise the arrows belong to the text
+        // cursor so the user can edit what they are typing.
+        if (tags_overlay_.entry_is_empty()) {
+            switch (keycode) {
+                case keycode::Left:
+                    navigate(image_list_.prev());
+                    return true;
+                case keycode::Right:
+                    navigate(image_list_.next());
+                    return true;
+                default:
+                    break;
+            }
         }
         return false;
     }
