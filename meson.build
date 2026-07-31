@@ -4,6 +4,7 @@ project('pixview', 'cpp',
 
 gtkmm = dependency('gtkmm-4.0', version : '>=4.0')
 gdkpixbuf = dependency('gdk-pixbuf-2.0')
+exiv2 = dependency('exiv2', version : '>=0.28')
 
 sources = files(
   'src/main.cpp',
@@ -11,10 +12,12 @@ sources = files(
   'src/image_view.cpp',
   'src/image_list.cpp',
   'src/thumbnail_view.cpp',
+  'src/image_tags.cpp',
+  'src/tags_overlay.cpp',
 )
 
 executable('pixview', sources,
-  dependencies : [gtkmm, gdkpixbuf],
+  dependencies : [gtkmm, gdkpixbuf, exiv2],
   install : true)
 
 # Open dialog utility

@@ -37,7 +37,10 @@ AppWindow::AppWindow() {
     thumbnail_view_.set_hexpand(true);
     thumbnail_view_.set_vexpand(true);
 
-    set_child(stack_);
+    // Overlay: stack as background, tags overlay on top (right-aligned).
+    overlay_.set_child(stack_);
+    overlay_.add_overlay(tags_overlay_);
+    set_child(overlay_);
 
     setup_key_controller();
 
@@ -78,6 +81,38 @@ bool AppWindow::on_key_pressed(guint keyval, guint keycode, Gdk::ModifierType st
         if (keycode == keycode::Escape) {
             image_view_.cancel_crop();
             return true;
+        }
+        return false;
+    }
+
+    // If the tags overlay is open, Esc / Shift+T close it, navigation still
+    // works (so the user can flip through images while tagging), everything
+    // else goes to the overlay's entry.
+    if (tags_overlay_.active()) {
+        if (keycode == keycode::Escape) {
+            tags_overlay_.deactivate();
+            return true;
+        }
+        if (shift && gdk_keyval_to_lower(keyval) == GDK_KEY_t) {
+            tags_overlay_.deactivate();
+            return true;
+        }
+        // Allow navigation while tagging
+        switch (keycode) {
+            case keycode::Left:
+                navigate(image_list_.prev());
+                return true;
+            case keycode::Right:
+                navigate(image_list_.next());
+                return true;
+            case keycode::Home:
+                navigate(image_list_.go_first());
+                return true;
+            case keycode::End:
+                navigate(image_list_.go_last());
+                return true;
+            default:
+                break;
         }
         return false;
     }
@@ -134,7 +169,9 @@ bool AppWindow::on_key_pressed(guint keyval, guint keycode, Gdk::ModifierType st
             close();
             return true;
         case GDK_KEY_t:
-            if (thumbnails_visible_)
+            if (shift)
+                toggle_tags_overlay();
+            else if (thumbnails_visible_)
                 hide_thumbnails();
             else
                 show_thumbnails();
@@ -162,6 +199,18 @@ void AppWindow::navigate(bool changed) {
     image_view_.load_image(image_list_.current());
     update_title();
     watch_current_file();
+    if (tags_overlay_.active()) {
+        tags_overlay_.set_current_path(image_list_.current());
+    }
+}
+
+void AppWindow::toggle_tags_overlay() {
+    if (image_list_.empty()) return;
+    if (tags_overlay_.active()) {
+        tags_overlay_.deactivate();
+    } else {
+        tags_overlay_.activate(image_list_.current(), image_list_.directory());
+    }
 }
 
 void AppWindow::watch_current_file() {
