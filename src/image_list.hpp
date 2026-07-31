@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 #include <filesystem>
@@ -21,11 +22,27 @@ public:
     bool go_last();
     bool go_to(int idx);
 
+    // Predicate deciding whether a file should be visited. ImageList stays
+    // ignorant of what makes a file interesting; the caller supplies the rule.
+    using Filter = std::function<bool(const std::string&)>;
+
+    // Cyclic navigation restricted to files satisfying `pred`. Wraps around and
+    // stops before revisiting the starting file, so a filter matching one or
+    // zero files cannot spin forever. Returns false when no other file matches,
+    // leaving the position untouched.
+    bool next_matching(const Filter& pred);
+    bool prev_matching(const Filter& pred);
+
+    // Number of files satisfying `pred`. Used to show "N of M" in the UI.
+    int count_matching(const Filter& pred) const;
+
     const std::vector<std::string>& files() const { return files_; }
     const std::string& directory() const { return dir_; }
 
 private:
     static bool is_image(const std::filesystem::path& p);
+    // Shared body of next_matching/prev_matching; `step` is +1 or -1.
+    bool step_matching(const Filter& pred, int step);
 
     std::vector<std::string> files_;
     std::string dir_;

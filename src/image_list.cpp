@@ -76,3 +76,36 @@ bool ImageList::go_to(int idx) {
     }
     return false;
 }
+
+bool ImageList::step_matching(const Filter& pred, int step) {
+    if (files_.empty() || !pred) return false;
+    int n = static_cast<int>(files_.size());
+    if (n == 1) return false;
+
+    // Walk at most n-1 places so we stop before landing back on the start.
+    for (int i = 1; i < n; ++i) {
+        int probe = ((index_ + step * i) % n + n) % n;
+        if (pred(files_[probe])) {
+            index_ = probe;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ImageList::next_matching(const Filter& pred) {
+    return step_matching(pred, 1);
+}
+
+bool ImageList::prev_matching(const Filter& pred) {
+    return step_matching(pred, -1);
+}
+
+int ImageList::count_matching(const Filter& pred) const {
+    if (!pred) return static_cast<int>(files_.size());
+    int n = 0;
+    for (auto& f : files_) {
+        if (pred(f)) ++n;
+    }
+    return n;
+}

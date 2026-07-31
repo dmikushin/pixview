@@ -62,3 +62,13 @@ test('tag_workflow',
     'src/image_tags.cpp',
     include_directories : include_directories('src'),
     dependencies : [gtkmm, gdkpixbuf, exiv2]))
+
+# Tag-filtered navigation: arrows must land on the next image carrying one of
+# the selected tags, wrap around, and stay put when nothing else matches.
+test('filter_nav',
+  executable('test_filter_nav',
+    'test/test_filter_nav.cpp',
+    'src/image_tags.cpp',
+    'src/image_list.cpp',
+    include_directories : include_directories('src'),
+    dependencies : [gtkmm, gdkpixbuf, exiv2]))

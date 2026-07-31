@@ -55,6 +55,21 @@ AppWindow::AppWindow() {
     // Crop applied → save
     image_view_.signal_crop_applied().connect(
         sigc::mem_fun(*this, &AppWindow::save_crop));
+
+    tags_overlay_.signal_filter_changed().connect(
+        sigc::mem_fun(*this, &AppWindow::on_filter_changed));
+
+    // Keep the filter cache honest: tags the user just edited must be visible
+    // to the very next arrow press.
+    tags_overlay_.signal_tags_written().connect(
+        [this](const std::string& path) {
+            tag_cache_.update(path);
+            on_filter_changed();
+        });
+}
+
+AppWindow::~AppWindow() {
+    title_restore_.disconnect();
 }
 
 void AppWindow::setup_key_controller() {
@@ -113,10 +128,10 @@ bool AppWindow::on_key_pressed(guint keyval, guint keycode, Gdk::ModifierType st
         if (tags_overlay_.entry_is_empty()) {
             switch (keycode) {
                 case keycode::Left:
-                    navigate(image_list_.prev());
+                    navigate_step(false);
                     return true;
                 case keycode::Right:
-                    navigate(image_list_.next());
+                    navigate_step(true);
                     return true;
                 default:
                     break;
@@ -128,10 +143,10 @@ bool AppWindow::on_key_pressed(guint keyval, guint keycode, Gdk::ModifierType st
     // Non-letter keys: use hardware keycodes (layout-independent)
     switch (keycode) {
         case keycode::Left:
-            navigate(image_list_.prev());
+            navigate_step(false);
             return true;
         case keycode::Right:
-            navigate(image_list_.next());
+            navigate_step(true);
             return true;
         case keycode::Home:
             navigate(image_list_.go_first());
@@ -197,6 +212,8 @@ void AppWindow::open_file(const std::string& path) {
         std::cerr << "pixview: no images found in directory of " << path << "\n";
         return;
     }
+    // A different directory invalidates every cached path.
+    tag_cache_.clear();
     image_view_.load_image(image_list_.current());
     update_title();
     watch_current_file();
@@ -212,12 +229,73 @@ void AppWindow::navigate(bool changed) {
     }
 }
 
+void AppWindow::navigate_step(bool forward) {
+    if (image_list_.empty()) return;
+
+    if (!filter_active()) {
+        navigate(forward ? image_list_.next() : image_list_.prev());
+        return;
+    }
+
+    const auto& wanted = tags_overlay_.filter_tags();
+    auto pred = [this, &wanted](const std::string& path) {
+        return tag_cache_.matches_any(path, wanted);
+    };
+
+    bool moved = forward ? image_list_.next_matching(pred)
+                         : image_list_.prev_matching(pred);
+    if (moved) {
+        navigate(true);
+    } else {
+        // Either nothing else matches, or the only match is where we already
+        // are. Say so instead of leaving the arrow key looking broken.
+        flash_title("No other image matches the filter");
+    }
+}
+
+void AppWindow::on_filter_changed() {
+    if (image_list_.empty()) return;
+
+    const auto& wanted = tags_overlay_.filter_tags();
+    if (wanted.empty()) {
+        tags_overlay_.set_match_counts(0, image_list_.size());
+        update_title();
+        return;
+    }
+
+    // Build the cache the first time a filter is switched on; afterwards it is
+    // patched incrementally as tags are written, so toggling further funnels
+    // does not re-scan the directory.
+    if (tag_cache_.empty()) {
+        tag_cache_.rebuild(image_list_.directory());
+    }
+
+    auto pred = [this, &wanted](const std::string& path) {
+        return tag_cache_.matches_any(path, wanted);
+    };
+    tags_overlay_.set_match_counts(image_list_.count_matching(pred),
+                                   image_list_.size());
+    update_title();
+}
+
+void AppWindow::flash_title(const std::string& message) {
+    title_restore_.disconnect();
+    set_title(message);
+    title_restore_ = Glib::signal_timeout().connect_seconds([this]() {
+        update_title();
+        return false;
+    }, 2);
+}
+
 void AppWindow::toggle_tags_overlay() {
     if (image_list_.empty()) return;
     if (tags_overlay_.active()) {
         tags_overlay_.deactivate();
     } else {
         tags_overlay_.activate(image_list_.current(), image_list_.directory());
+        // A filter set earlier survives the panel being closed, so refresh the
+        // match counts on reopen rather than showing whatever was last cached.
+        if (filter_active()) on_filter_changed();
     }
 }
 
@@ -253,6 +331,18 @@ void AppWindow::update_title() {
     }
     title += " [" + std::to_string(image_list_.index() + 1) + "/" +
              std::to_string(image_list_.size()) + "]";
+    // The filter keeps working with the panel closed, so it has to be visible
+    // somewhere — otherwise arrows would skip images for no apparent reason.
+    if (filter_active()) {
+        const auto& wanted = tags_overlay_.filter_tags();
+        title += "  ⌕ ";
+        bool first = true;
+        for (auto& t : wanted) {
+            if (!first) title += ", ";
+            title += t;
+            first = false;
+        }
+    }
     set_title(title);
 }
 
@@ -293,11 +383,5 @@ void AppWindow::copy_path_to_clipboard() {
     if (image_list_.empty()) return;
     auto path = image_list_.current();
     get_clipboard()->set_text(path);
-
-    // Flash title as feedback
-    auto saved_title = get_title();
-    set_title("Copied: " + path);
-    Glib::signal_timeout().connect_once([this, saved_title]() {
-        set_title(saved_title);
-    }, 1000);
+    flash_title("Copied: " + path);
 }

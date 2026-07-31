@@ -128,4 +128,35 @@ std::set<std::string> collect_dir_tags(const std::string& dir) {
     return all;
 }
 
+void TagCache::rebuild(const std::string& dir) {
+    tags_.clear();
+    try {
+        for (auto& entry : fs::directory_iterator(dir)) {
+            if (!fs::is_regular_file(entry)) continue;
+            if (!is_image_ext(entry.path())) continue;
+            auto path = entry.path().string();
+            auto t = read_tags(path);
+            tags_[path] = {t.begin(), t.end()};
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "pixview: TagCache::rebuild(" << dir << "): " << e.what() << "\n";
+    }
+}
+
+void TagCache::update(const std::string& path) {
+    auto t = read_tags(path);
+    tags_[path] = {t.begin(), t.end()};
+}
+
+bool TagCache::matches_any(const std::string& path,
+                           const std::set<std::string>& wanted) const {
+    if (wanted.empty()) return false;
+    auto it = tags_.find(path);
+    if (it == tags_.end()) return false;
+    for (auto& t : it->second) {
+        if (wanted.count(t)) return true;
+    }
+    return false;
+}
+
 }  // namespace pixview
