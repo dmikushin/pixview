@@ -89,6 +89,18 @@ meson setup build-asan -Db_sanitize=address,undefined
 meson test -C build-asan
 ```
 
+The tags panel and the navigation filter are covered at the UI level by the
+`x11` suite. It runs the real window inside a private Xvfb and feeds it genuine
+X11 key and pointer events, so the key routing and the chip/funnel handlers are
+exercised the way a user exercises them; click positions are taken from GTK's
+own layout rather than guessed. The suite needs `xvfb-run` and `libXtst` — where
+those are missing it is not registered, and on a headless machine it reports
+`SKIP`. To leave it out explicitly:
+
+```sh
+meson test -C build --no-suite x11
+```
+
 ## Usage
 
 ```sh

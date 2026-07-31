@@ -81,3 +81,41 @@ test('filter_nav',
     'src/image_list.cpp',
     include_directories : include_directories('src'),
     dependencies : [gtkmm, gdkpixbuf, exiv2]))
+
+# UI-level check of the tags panel and the navigation filter. Runs the real
+# AppWindow and feeds it genuine X11 input via XTEST, so the key routing and the
+# chip/funnel handlers are exercised the way a user exercises them.
+#
+# It needs a display, so it lives in its own 'x11' suite and is launched inside a
+# private Xvfb — never on the developer's session, where it would steal the
+# pointer. Without xvfb-run or libXtst the suite is simply not registered, and
+# the binary itself exits 77 (meson SKIP) if it ever runs without DISPLAY.
+xtst = dependency('xtst', required : false)
+x11 = dependency('x11', required : false)
+xvfb_run = find_program('xvfb-run', required : false)
+
+if xtst.found() and x11.found() and xvfb_run.found()
+  test_ui_tags = executable('test_ui_tags',
+    'test/test_ui_tags.cpp',
+    'src/app_window.cpp',
+    'src/image_view.cpp',
+    'src/image_list.cpp',
+    'src/thumbnail_view.cpp',
+    'src/image_tags.cpp',
+    'src/tags_overlay.cpp',
+    include_directories : include_directories('src'),
+    dependencies : [gtkmm, gdkpixbuf, exiv2, xtst, x11])
+
+  test('ui_tags', xvfb_run,
+    args : ['-a', '--server-args=-screen 0 1280x1024x24', test_ui_tags],
+    suite : 'x11',
+    timeout : 180,
+    # GTK and its loaders keep global caches alive for the process lifetime, so
+    # LeakSanitizer would drown this test in library-owned allocations. The tag
+    # storage layer — the code this project actually owns — is still leak-checked
+    # by the four headless tests above.
+    env : {'ASAN_OPTIONS' : 'detect_leaks=0',
+           'GDK_BACKEND' : 'x11',
+           'GSETTINGS_BACKEND' : 'memory',
+           'NO_AT_BRIDGE' : '1'})
+endif
