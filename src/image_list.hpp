@@ -36,6 +36,13 @@ public:
     // Number of files satisfying `pred`. Used to show "N of M" in the UI.
     int count_matching(const Filter& pred) const;
 
+    // Drop the current entry from the list and land on the one that follows,
+    // wrapping to the first when the last entry was removed. Only touches the
+    // in-memory list — deleting the file itself is the caller's business.
+    // Returns false once the list is empty, so the caller can shut down instead
+    // of dereferencing a current() that no longer exists.
+    bool remove_current();
+
     const std::vector<std::string>& files() const { return files_; }
     const std::string& directory() const { return dir_; }
 

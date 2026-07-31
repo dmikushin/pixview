@@ -109,3 +109,18 @@ int ImageList::count_matching(const Filter& pred) const {
     }
     return n;
 }
+
+bool ImageList::remove_current() {
+    if (files_.empty()) return false;
+
+    files_.erase(files_.begin() + index_);
+    if (files_.empty()) {
+        index_ = 0;
+        return false;
+    }
+    // Erasing shifts the successor into index_, which is already where we want
+    // to be. Removing the last entry leaves index_ past the end, so wrap to the
+    // start — matching the cyclic behaviour of next().
+    if (index_ >= static_cast<int>(files_.size())) index_ = 0;
+    return true;
+}

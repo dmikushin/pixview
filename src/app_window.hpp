@@ -28,6 +28,10 @@ private:
     void watch_current_file();
 
     void toggle_tags_overlay();
+    // Move the current image to the trash and show the next one. Trash rather
+    // than unlink: Del is a single keypress, and a mis-press must stay
+    // recoverable.
+    void delete_current();
     // Step to the next/previous image, honouring the tag filter when one is
     // set. Reports in the title when the filter matches nothing further, so a
     // dead arrow key never looks like a freeze.

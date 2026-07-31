@@ -63,6 +63,15 @@ test('tag_workflow',
     include_directories : include_directories('src'),
     dependencies : [gtkmm, gdkpixbuf, exiv2]))
 
+# Deletion navigation: removing the current image must land on the next one,
+# wrap at the end, and report when the directory has been emptied.
+test('delete_nav',
+  executable('test_delete_nav',
+    'test/test_delete_nav.cpp',
+    'src/image_list.cpp',
+    include_directories : include_directories('src'),
+    dependencies : [gtkmm, gdkpixbuf]))
+
 # Tag-filtered navigation: arrows must land on the next image carrying one of
 # the selected tags, wrap around, and stay put when nothing else matches.
 test('filter_nav',

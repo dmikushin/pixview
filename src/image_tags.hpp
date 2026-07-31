@@ -45,6 +45,9 @@ public:
     // Refresh a single file after its tags were rewritten.
     void update(const std::string& path);
 
+    // Drop a file from the cache, e.g. after it was deleted.
+    void forget(const std::string& path) { tags_.erase(path); }
+
     // True when `path` carries at least one tag in `wanted` (set union, i.e.
     // OR). An empty `wanted` matches nothing — callers treat "no tags selected"
     // as "filter off" and should not consult the cache at all.

@@ -12,6 +12,7 @@ namespace keycode {
     constexpr guint Left   = 113;
     constexpr guint Right  = 114;
     constexpr guint End    = 115;
+    constexpr guint Delete = 119;
 }
 
 AppWindow::AppWindow() {
@@ -169,6 +170,9 @@ bool AppWindow::on_key_pressed(guint keyval, guint keycode, Gdk::ModifierType st
         case keycode::Space:
             image_view_.reset_zoom();
             return true;
+        case keycode::Delete:
+            delete_current();
+            return true;
         default:
             break;
     }
@@ -285,6 +289,60 @@ void AppWindow::flash_title(const std::string& message) {
         update_title();
         return false;
     }, 2);
+}
+
+void AppWindow::delete_current() {
+    if (image_list_.empty()) return;
+
+    auto path = image_list_.current();
+    auto file = Gio::File::create_for_path(path);
+    try {
+        // Trash, not remove: one keypress must not destroy data irrecoverably.
+        if (!file->trash()) {
+            flash_title("Could not move to trash: " +
+                        std::filesystem::path(path).filename().string());
+            return;
+        }
+    } catch (const Glib::Error& e) {
+        // Trash is unavailable on some mounts (no .Trash dir, foreign
+        // filesystem). Say why rather than appearing to ignore the key.
+        flash_title(std::string("Could not move to trash: ") + e.what());
+        return;
+    }
+
+    // Stop watching a file that no longer exists, and forget its tags so a
+    // filter cannot match a deleted path.
+    file_monitor_.reset();
+    tag_cache_.forget(path);
+
+    if (!image_list_.remove_current()) {
+        // That was the last image in the directory; nothing left to show.
+        close();
+        return;
+    }
+
+    // remove_current() lands on the next file in directory order, which need
+    // not satisfy an active filter. Arrows honour the filter, so deletion must
+    // too — otherwise Del would silently drop the user outside their selection.
+    if (filter_active()) {
+        const auto& wanted = tags_overlay_.filter_tags();
+        auto pred = [this, &wanted](const std::string& p) {
+            return tag_cache_.matches_any(p, wanted);
+        };
+        if (!pred(image_list_.current())) {
+            // Fall through to the unfiltered file if the filter now matches
+            // nothing: showing something real beats showing an empty window.
+            image_list_.next_matching(pred);
+        }
+    }
+
+    image_view_.load_image(image_list_.current());
+    update_title();
+    watch_current_file();
+    if (tags_overlay_.active()) {
+        tags_overlay_.set_current_path(image_list_.current());
+    }
+    if (filter_active()) on_filter_changed();
 }
 
 void AppWindow::toggle_tags_overlay() {

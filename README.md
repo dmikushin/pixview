@@ -12,6 +12,7 @@ Minimal image viewer built with C++ and GTK4 (gtkmm-4.0).
 - **Thumbnail grid** — browse directory as a grid of previews
 - **Tagging** — tags stored inside the image file (XMP `dc:subject` + IPTC `Keywords`, kept in sync), so they travel with the file and are readable by digiKam, Lightroom and Explorer
 - **Tag filtering** — restrict arrow-key navigation to images carrying one of the selected tags
+- **Delete to trash** — `Del` moves the current image to the trash and shows the next one
 - **Fullscreen** mode
 
 ## Keybindings
@@ -28,6 +29,7 @@ Minimal image viewer built with C++ and GTK4 (gtkmm-4.0).
 | Shift+T | Toggle tag panel |
 | C | Start crop (drag to select, Enter to apply) |
 | Space | Reset zoom/pan |
+| Del | Move current image to trash, show the next one |
 | F11 | Toggle fullscreen |
 | Q / Esc | Quit |
 
@@ -49,6 +51,18 @@ is empty), so a directory can be tagged without touching the mouse.
 
 The filter stays in effect after the panel is closed; the active tags are shown
 in the window title.
+
+## Deleting
+
+`Del` moves the image on screen to the trash and shows the next one, wrapping
+to the first image after the last. With a tag filter active it lands on the
+next image the filter matches, so deleting never drops you outside your
+selection. The window closes once the directory has been emptied.
+
+Files go to the trash rather than being unlinked, so a mis-press is
+recoverable. Some filesystems have no trash — `tmpfs` (`/tmp`) among them — and
+there the deletion is refused with a message in the title bar rather than
+falling back to an unrecoverable delete.
 
 ## Build
 
