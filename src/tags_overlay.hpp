@@ -55,11 +55,16 @@ private:
     void add_chip(const std::string& tag, bool assigned);
     void on_chip_toggled(const Glib::ustring& tag, Gtk::ToggleButton* btn);
     void on_entry_activate();
+    // Replace the hint line with an error for a few seconds. Without this a
+    // failed write (read-only file, or a format exiv2 cannot write such as
+    // BMP/GIF) silently reverts the chip and looks like a dead click.
+    void report_write_failure();
 
     Gtk::Label     title_;
     Gtk::FlowBox   flow_;
     Gtk::Entry     entry_;
     Gtk::Label     hint_;
+    sigc::connection hint_reset_;
 
     std::string current_path_;
     std::string dir_;

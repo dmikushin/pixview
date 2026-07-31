@@ -22,25 +22,6 @@ bool is_image_ext(const fs::path& p) {
     return IMAGE_EXT.count(ext) > 0;
 }
 
-// Parse the comma-joined string exiv2 returns for an XmpBag value into
-// individual tags. We never split on a comma inside a tag because tag values
-// chosen via this API never contain ", " (we'd rather drop the tag than allow
-// an ambiguous round-trip).
-std::vector<std::string> split_xmp_bag(const std::string& joined) {
-    std::vector<std::string> out;
-    size_t i = 0;
-    while (i < joined.size()) {
-        size_t comma = joined.find(", ", i);
-        if (comma == std::string::npos) {
-            out.push_back(joined.substr(i));
-            break;
-        }
-        out.push_back(joined.substr(i, comma - i));
-        i = comma + 2;
-    }
-    return out;
-}
-
 }  // namespace
 
 std::vector<std::string> read_tags(const std::string& path) {
@@ -54,7 +35,11 @@ std::vector<std::string> read_tags(const std::string& path) {
         Exiv2::XmpKey xk("Xmp.dc.subject");
         for (auto& kv : image->xmpData()) {
             if (kv.key() == xk.key()) {
-                for (auto& t : split_xmp_bag(kv.value().toString())) {
+                // Read the bag element-by-element. Never parse the joined
+                // toString() form: exiv2 renders a bag as "a, b", so a tag
+                // that itself contains ", " would split into phantom tags.
+                for (size_t i = 0; i < kv.value().count(); ++i) {
+                    auto t = kv.value().toString(i);
                     if (!t.empty()) unique.insert(t);
                 }
             }
@@ -108,9 +93,10 @@ bool write_tags(const std::string& path, const std::vector<std::string>& tags) {
             for (auto& t : unique) arr->read(t);
             xmp.add(Exiv2::XmpKey("Xmp.dc.subject"), arr.get());
 
+            // add() clones the value, so the StringValue must be owned here.
             for (auto& t : unique) {
-                iptc.add(Exiv2::IptcKey("Iptc.Application2.Keywords"),
-                         new Exiv2::StringValue(t));
+                Exiv2::StringValue sv(t);
+                iptc.add(Exiv2::IptcKey("Iptc.Application2.Keywords"), &sv);
             }
         }
 

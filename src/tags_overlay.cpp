@@ -1,8 +1,14 @@
 #include "tags_overlay.hpp"
 #include "image_tags.hpp"
 #include <algorithm>
+#include <cctype>
 
 namespace pixview {
+
+namespace {
+const char* kHintText =
+    "Enter = add  •  click chip to toggle  •  Esc to close";
+}  // namespace
 
 TagsOverlay::TagsOverlay() : Gtk::Box(Gtk::Orientation::VERTICAL) {
     build_ui();
@@ -28,6 +34,9 @@ void TagsOverlay::build_ui() {
             color: #9aa5ce;
             font-size: 10pt;
             margin-top: 8px;
+        }
+        .tags-error {
+            color: #f7768e;
         }
         .tag-chip {
             background-color: rgba(65, 72, 104, 0.8);
@@ -79,7 +88,7 @@ void TagsOverlay::build_ui() {
         sigc::mem_fun(*this, &TagsOverlay::on_entry_activate));
     append(entry_);
 
-    hint_.set_text("Enter = add  •  click chip to toggle  •  Esc to close");
+    hint_.set_text(kHintText);
     hint_.add_css_class("tags-hint");
     hint_.set_halign(Gtk::Align::START);
     append(hint_);
@@ -91,8 +100,8 @@ void TagsOverlay::activate(const std::string& current_path,
     dir_ = dir;
     active_ = true;
 
-    load_dir_universe();
     load_current_tags();
+    load_dir_universe();
     rebuild_chips();
     set_visible(true);
     entry_.grab_focus();
@@ -121,9 +130,6 @@ void TagsOverlay::refresh_dir_universe() {
 
 void TagsOverlay::load_dir_universe() {
     dir_universe_ = collect_dir_tags(dir_);
-    // Also include the current image's tags even if no other image shares them
-    // — otherwise a tag assigned only to the current file wouldn't be visible.
-    for (auto& t : current_tags_) dir_universe_.insert(t);
 }
 
 void TagsOverlay::load_current_tags() {
@@ -138,7 +144,14 @@ void TagsOverlay::rebuild_chips() {
 
     std::set<std::string> current_set(current_tags_.begin(), current_tags_.end());
 
-    for (auto& tag : dir_universe_) {
+    // Render the union: a tag assigned only to the current image must still be
+    // visible even if no other image in the directory carries it. Enforcing the
+    // invariant here (rather than in load_dir_universe) keeps it true no matter
+    // which of the loaders ran last.
+    std::set<std::string> shown = dir_universe_;
+    shown.insert(current_set.begin(), current_set.end());
+
+    for (auto& tag : shown) {
         add_chip(tag, current_set.count(tag) > 0);
     }
 }
@@ -155,6 +168,17 @@ void TagsOverlay::add_chip(const std::string& tag, bool assigned) {
     flow_.append(*btn);
     chip_for_tag_[utag] = btn;
     connection_for_tag_[utag] = conn;
+}
+
+void TagsOverlay::report_write_failure() {
+    hint_reset_.disconnect();
+    hint_.set_text("Could not write tags to this file");
+    hint_.add_css_class("tags-error");
+    hint_reset_ = Glib::signal_timeout().connect_seconds([this]() {
+        hint_.remove_css_class("tags-error");
+        hint_.set_text(kHintText);
+        return false;
+    }, 4);
 }
 
 void TagsOverlay::on_chip_toggled(const Glib::ustring& tag,
@@ -177,17 +201,24 @@ void TagsOverlay::on_chip_toggled(const Glib::ustring& tag,
         if (now_assigned) set.erase(tag.raw());
         else              set.emplace(tag.raw());
         current_tags_ = {set.begin(), set.end()};
+        report_write_failure();
     }
 }
 
 void TagsOverlay::on_entry_activate() {
     auto text = entry_.get_text();
     entry_.set_text("");
-    if (text.empty()) return;
 
+    // Trim surrounding whitespace: a stray space would otherwise create a
+    // distinct tag that looks identical to an existing one in the UI.
     std::string tag = text.raw();
+    auto not_space = [](unsigned char c) { return !std::isspace(c); };
+    tag.erase(tag.begin(), std::find_if(tag.begin(), tag.end(), not_space));
+    tag.erase(std::find_if(tag.rbegin(), tag.rend(), not_space).base(), tag.end());
+    if (tag.empty()) return;
+
     std::set<std::string> set(current_tags_.begin(), current_tags_.end());
-    if (set.count(tag)) return;  // already present, nothing to do
+    if (set.count(tag)) return;  // already on this image, nothing to do
 
     set.emplace(tag);
     current_tags_ = {set.begin(), set.end()};
@@ -196,11 +227,22 @@ void TagsOverlay::on_entry_activate() {
         // Don't update UI if we couldn't persist.
         set.erase(tag);
         current_tags_ = {set.begin(), set.end()};
+        report_write_failure();
         return;
     }
 
-    // Make sure this new tag is represented in the flow
     dir_universe_.insert(tag);
+    // The tag may already have a chip (present elsewhere in the directory but
+    // not on this image); in that case just check it instead of adding a
+    // duplicate. Block the handler so set_active() doesn't re-enter the write.
+    auto it = chip_for_tag_.find(Glib::ustring(tag));
+    if (it != chip_for_tag_.end()) {
+        auto conn = connection_for_tag_.find(Glib::ustring(tag));
+        if (conn != connection_for_tag_.end()) conn->second.block(true);
+        it->second->set_active(true);
+        if (conn != connection_for_tag_.end()) conn->second.block(false);
+        return;
+    }
     add_chip(tag, true);
 }
 

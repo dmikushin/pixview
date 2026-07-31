@@ -42,3 +42,13 @@ foreach size : icon_sizes
 endforeach
 install_data('data/icons/hicolor/scalable/apps/pixview.svg',
   install_dir : get_option('datadir') / 'icons/hicolor/scalable/apps')
+
+# Formal verification for the tag storage layer.
+# The test creates real JPEGs via gdk-pixbuf, exercises the XMP/IPTC
+# round-trip, and asserts the contracts documented in image_tags.hpp.
+test('image_tags_contracts',
+  executable('test_image_tags',
+    'test/test_image_tags.cpp',
+    'src/image_tags.cpp',
+    include_directories : include_directories('src'),
+    dependencies : [gtkmm, gdkpixbuf, exiv2]))
