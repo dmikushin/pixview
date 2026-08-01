@@ -101,6 +101,36 @@ those are missing it is not registered, and on a headless machine it reports
 meson test -C build --no-suite x11
 ```
 
+## Portable build
+
+Ubuntu does not package gtkmm-4.0 at all before 26.04, and ships exiv2 0.28
+only from 25.10 — so on an older machine there is nothing to build against, and
+a binary from a modern host will not start there either, because its glibc is
+newer. `packaging/ubuntu22/` solves that with a static build: everything from
+GTK4 upwards is linked into the executable, leaving only libc and libm dynamic.
+
+```sh
+docker build -f packaging/ubuntu22/Dockerfile -t pixview-static:jammy .
+id=$(docker create pixview-static:jammy)
+docker cp $id:/src/pixview/build-static/pixview ./pixview-portable
+docker rm $id
+```
+
+The build runs inside Ubuntu 22.04, so the binary asks for `GLIBC_2.35` at the
+newest and runs on that release and anything later. Verify it on a system that
+has none of the libraries it was built against:
+
+```sh
+packaging/ubuntu22/smoke-test.sh ./pixview-portable /path/to/some/jpegs
+```
+
+One runtime dependency cannot be linked in, because it is data rather than
+code: the shared MIME database (`/usr/share/mime`, Debian's
+`shared-mime-info`). gdk-pixbuf identifies a file's format through GIO's
+content-type lookup, and without that database every image is rejected as
+unrecognised no matter how many loaders are compiled in. Every graphical system
+already has it.
+
 ## Usage
 
 ```sh

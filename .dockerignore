@@ -1,0 +1,8 @@
+# The portable build only needs the sources and meson files. Everything else in
+# the working tree — native build trees, git history, scratch checkouts — is
+# tens of megabytes that would be copied into the image on every rebuild.
+build*/
+.git/
+.agentura/
+xdg-desktop-portal-*/
+*.log

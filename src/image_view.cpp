@@ -1,6 +1,7 @@
 #include "image_view.hpp"
 #include <algorithm>
 #include <cmath>
+#include <iostream>
 
 ImageView::ImageView() {
     set_draw_func(sigc::mem_fun(*this, &ImageView::on_draw));
@@ -33,7 +34,12 @@ ImageView::ImageView() {
 bool ImageView::load_image(const std::string& path) {
     try {
         pixbuf_ = Gdk::Pixbuf::create_from_file(path);
-    } catch (...) {
+    } catch (const Glib::Error& e) {
+        // Say why. Failing silently leaves an empty window and a title without
+        // dimensions, which looks like a broken viewer rather than an
+        // unreadable file, and it hides real causes such as a missing loader.
+        std::cerr << "pixview: cannot load " << path << ": " << e.what() << "\n";
+        pixbuf_.reset();
         return false;
     }
     user_zoomed_ = false;
