@@ -129,7 +129,13 @@ code: the shared MIME database (`/usr/share/mime`, Debian's
 `shared-mime-info`). gdk-pixbuf identifies a file's format through GIO's
 content-type lookup, and without that database every image is rejected as
 unrecognised no matter how many loaders are compiled in. Every graphical system
-already has it.
+already has it. Font configuration is read from the host's `/etc/fonts` for the
+same reason.
+
+The portable binary carries gdk-pixbuf's in-tree loaders — PNG, JPEG, GIF,
+TIFF, BMP, ICO, ANI, PNM, TGA, XPM, XBM, ICNS, QTIF. WebP, SVG, HEIF, JXL and
+AVIF come from loader modules that live outside gdk-pixbuf and are not part of
+this build.
 
 ## Usage
 

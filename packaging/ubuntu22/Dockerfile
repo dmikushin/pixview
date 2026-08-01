@@ -87,7 +87,11 @@ RUN build-stack fribidi   https://github.com/fribidi/fribidi/releases/download/v
         -Ddocs=false -Dtests=false -Dbin=false
 RUN build-stack freetype  https://downloads.sourceforge.net/freetype/freetype-2.13.3.tar.xz \
         -Dbrotli=enabled -Dbzip2=enabled -Dpng=enabled -Dzlib=system
+# --sysconfdir=/etc, not the prefix: font configuration is host data, like the
+# MIME database. Pointed at /opt/stack/etc the binary would find no fonts.conf
+# on the target and initialise fontconfig with nothing, so no text would render.
 RUN build-stack fontconfig https://www.freedesktop.org/software/fontconfig/release/fontconfig-2.15.0.tar.xz \
+        --sysconfdir=/etc \
         -Dtests=disabled -Dtools=disabled -Ddoc=disabled -Dcache-build=disabled
 RUN build-stack harfbuzz  https://github.com/harfbuzz/harfbuzz/releases/download/10.4.0/harfbuzz-10.4.0.tar.xz \
         -Dtests=disabled -Ddocs=disabled -Dutilities=disabled \
@@ -109,13 +113,16 @@ RUN build-stack pango     https://download.gnome.org/sources/pango/1.56/pango-1.
 #
 # glycin has to be turned off explicitly: 2.44 auto-enables it on Linux, which
 # makes the dependency mandatory, and it is a Rust component outside this stack.
-# With it off the classic png/jpeg/gif/tiff loaders come back on.
+# With it off the classic png/jpeg/gif/tiff loaders come back on, and "others"
+# adds the remaining in-tree ones (bmp, ico, pnm, tga, xpm, xbm, icns, qtif).
+# Formats that live outside gdk-pixbuf entirely — WebP, SVG, HEIF, JXL, AVIF —
+# are loader modules of their own and are simply not available in this build.
 RUN build-stack gdk-pixbuf https://download.gnome.org/sources/gdk-pixbuf/2.44/gdk-pixbuf-2.44.4.tar.xz \
         -Dglycin=disabled \
         -Dbuiltin_loaders=png,jpeg,gif,tiff,bmp,ico,ani,pnm,xpm,xbm,tga,icns,qtif \
         -Dpng=enabled -Djpeg=enabled -Dtiff=enabled \
         -Dintrospection=disabled -Dman=false -Dtests=false \
-        -Dinstalled_tests=false -Ddocumentation=false -Dothers=disabled
+        -Dinstalled_tests=false -Ddocumentation=false -Dothers=enabled
 RUN build-stack libepoxy  https://github.com/anholt/libepoxy/archive/refs/tags/1.5.10.tar.gz \
         -Dtests=false -Dglx=yes -Degl=yes -Dx11=true
 # GTK4 is the one component that will not build statically as shipped, for two
